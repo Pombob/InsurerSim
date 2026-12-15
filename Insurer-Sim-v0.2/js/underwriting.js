@@ -1,0 +1,75 @@
+/* Underwriting module: price setting vs the market, volumes, retention, premiums written/earned, distribution costs. */
+(function (root) {
+  'use strict';
+  const NS = root.InsurerSim, R = NS.R, C = NS.Config;
+  const KEYS = C.keys;
+  NS.modules = NS.modules || {};
+
+  // Claims-handling spend h (1 = base). More spend cuts leakage with diminishing returns.
+  const leak = (h) => 1 - 0.06 * Math.tanh(2 * (h - 1));
+  const laeRate = (cfg, h) => cfg.lae * Math.pow(h, 0.8);
+  /** Expected indemnity cost per policy per year at inflation index idx and book mix quality. */
+  const costPP = (cfg, idx, mix, h) => (cfg.attrFreq * cfg.attrSev + cfg.largeFreq * cfg.largeMean) * idx * mix * leak(h);
+
+  NS.helpers = { leak, laeRate, costPP };
+
+  NS.modules.underwriting = {
+    id: 'underwriting',
+
+    init(s) {
+      s.prod = {};
+      KEYS.forEach((k) => {
+        const cfg = C.products[k];
+        s.prod[k] = {
+          policies: cfg.policies0, pf: cfg.price0,
+          upr: 0.5 * cfg.policies0 * cfg.price0 / 1e6,
+          mix: 1, mixPrior: 1,
+          retention: cfg.ret0,
+        };
+      });
+    },
+
+    step(s, ctx) {
+      ctx.u = {};
+      KEYS.forEach((k) => {
+        const cfg = C.products[k], P = s.prod[k], pol = s.policy[k], m = s.market;
+        const Mk = m.price[k];
+        const price = Mk * (1 + pol.priceVsMkt / 100);
+        const rel = price / Mk;
+        const app = C.appetite[pol.appetite];
+        const h = pol.handling;
+
+        const ret = R.clamp(cfg.ret0 - cfg.elRet * (rel - 1) + 0.05 * (h - 1), 0.40, 0.95);
+        const start = P.policies;
+        const renewing = start / 12;
+        const retained = renewing * ret;
+        const lapses = renewing - retained;
+
+        const nb0 = cfg.policies0 * (1 - cfg.ret0) / 12;
+        const mktMult = 1 + 0.25 * Math.tanh(1.5 * (pol.marketing - 1));
+        const nb = nb0 * Math.pow(1 / rel, cfg.elNB) * app.vol * mktMult * (1 + 0.03 * R.normal(s.rng));
+
+        P.policies = start - lapses + nb;
+        P.retention = ret;
+
+        // Risk quality: cheaper-than-market prices attract worse risks (adverse selection).
+        const adverse = 0.6 * Math.max(0, 1 - rel);
+        P.mix += (app.cost * (1 + adverse) - P.mix) / 12;
+        P.mixPrior += (P.mix - P.mixPrior) * 0.05; // the actuaries only slowly notice
+
+        const written = (retained + nb) * price / 1e6;
+        const earned = start * P.pf / 12 / 1e6;
+        P.pf += (price - P.pf) * Math.min(1, (renewing + nb) / start);
+        P.upr += written - earned;
+
+        ctx.u[k] = {
+          price, market: Mk, rel, ret, nb, lapses, written, earned, policies: P.policies,
+          acq: (nb * cfg.acqNew + retained * cfg.acqRen) / 1e6,
+          mkt: cfg.mktBase * pol.marketing,
+          oh: (0.6 + 0.4 * P.policies / cfg.policies0) * cfg.policies0 * cfg.ohPerPolicy * m.costIdx / 12 / 1e6,
+          levy: cfg.levy * written,
+        };
+      });
+    },
+  };
+})(typeof globalThis !== 'undefined' ? globalThis : this);

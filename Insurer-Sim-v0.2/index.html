@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Insurer Sim</title>
+  <meta name="description" content="Run a UK motor and home insurer: price against the comparison sites, manage claims, reinsurance, capital and regulators.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">W</div>
+      <div><div class="brand-name">INSURER SIM</div><div class="brand-sub">UK GENERAL INSURER MANAGEMENT SIMULATOR</div></div>
+    </div>
+    <div class="top-actions">
+      <button id="btn-new" class="btn">New game</button>
+      <button id="btn-export" class="btn btn-soft">Export run</button>
+      <div class="menu">
+        <button id="btn-settings" class="btn btn-ghost" aria-haspopup="true" aria-expanded="false">Settings &#9662;</button>
+        <div id="settings-menu" class="menu-panel" hidden>
+          <label>Insurer profile
+            <select id="profile"></select>
+          </label>
+          <label>Run speed
+            <select id="speed"><option value="600">Slow</option><option value="300" selected>Normal</option><option value="60">Fast</option></select>
+          </label>
+          <button id="btn-clear" class="btn btn-danger">Erase all saved data</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <nav id="nav" class="nav" aria-label="Sections"></nav>
+  <section id="runbar" class="runbar" aria-live="polite"></section>
+  <main id="view" class="view" tabindex="-1"></main>
+  <footer class="foot">A fictional insurer for learning and play. Simplified models, not financial or regulatory advice. Saves stay in your browser.</footer>
+
+  <script src="js/rng.js"></script>
+  <script src="js/profiles/default.js"></script>
+  <script src="js/profiles/motor-specialist.js"></script>
+  <script src="js/profiles/three-lines-demo.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/market.js"></script>
+  <script src="js/underwriting.js"></script>
+  <script src="js/reinsurance.js"></script>
+  <script src="js/claims.js"></script>
+  <script src="js/investments.js"></script>
+  <script src="js/regulation.js"></script>
+  <script src="js/finance.js"></script>
+  <script src="js/capital.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/ui.js"></script>
+</body>
+</html>
