@@ -24,6 +24,8 @@
   };
   const isLive = (s, k) => !s.prod || !s.prod[k] || s.prod[k].live !== false;
 
+  const ratingVol = (s) => (s.rating ? C.rating.grades[s.rating.idx].vol : 1);
+
   NS.helpers = { leak, laeRate, costPP, perilScale, perilPP, cedeFor, isLive };
 
   NS.modules.underwriting = {
@@ -60,7 +62,7 @@
 
         const nb0 = cfg.policies0 * (1 - cfg.ret0) / 12;
         const mktMult = 1 + C.marketing.maxLift * Math.tanh(C.marketing.slope * (pol.marketing - 1));
-        const nb = nb0 * Math.pow(1 / rel, cfg.elNB) * app.vol * mktMult * (1 + 0.03 * R.normal(s.rng));
+        const nb = nb0 * Math.pow(1 / rel, cfg.elNB) * app.vol * mktMult * ratingVol(s) * (1 + 0.03 * R.normal(s.rng));
 
         P.policies = start - lapses + nb;
         P.retention = ret;

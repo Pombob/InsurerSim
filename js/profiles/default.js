@@ -30,8 +30,9 @@
     products: {
       motor: {
         key: 'motor', name: 'Motor',
-        // price0 (motor 552, home 325) was 560 / 330 before v0.3: market pricing now sits about 1.5% closer to cost, so a player who changes nothing earns about +30% over 10 years.
-        policies0: 600000, price0: 552, ret0: 0.78, elNB: 6.0, elRet: 1.6,
+        // price0 (motor 545, home 321) was 560 / 330 at v0.2 and 552 / 325 at v0.3: market pricing sits about 2.7% closer to cost, so a player who changes nothing earns about +30% over 10 years
+        // (v0.4: weather now hardens the market and lifts the rating, so prices came down again).
+        policies0: 600000, price0: 545, ret0: 0.78, elNB: 6.0, elRet: 1.6,
         attrFreq: 0.075, attrSev: 4220, largeFreq: 0.0004, largeMean: 275000, largeSigma: 1.0,
         aggNoise: 0.035, lae: 0.065,
         inflMean: 0.05, inflVol: 0.028,
@@ -43,7 +44,7 @@
       },
       home: {
         key: 'home', name: 'Home',
-        policies0: 900000, price0: 325, ret0: 0.84, elNB: 4.0, elRet: 1.1,
+        policies0: 900000, price0: 321, ret0: 0.84, elNB: 4.0, elRet: 1.1,
         attrFreq: 0.12, attrSev: 1500, largeFreq: 0.0006, largeMean: 75000, largeSigma: 1.1,
         aggNoise: 0.03, lae: 0.08,
         inflMean: 0.04, inflVol: 0.025,
@@ -96,8 +97,9 @@
     // Marketing: new business is multiplied by 1 + maxLift * tanh(slope * (marketing - 1)).
     marketing: { maxLift: 0.6, slope: 1.5 },
 
-    // Valuation: price-to-book also moves with 12-month policy growth: + growthWeight * clamp(growth, -growthClamp, +growthClamp).
-    valuation: { growthWeight: 1.5, growthClamp: 0.3 },
+    // Valuation: price-to-book also moves with 12-month policy growth: + growthWeight * clamp(growth, -growthClamp, +growthClamp),
+    // and falls by volWeight * (earnings volatility - volRef) when earnings are lumpy (volatility = sd of monthly profit, annualised, over equity; 24-month window).
+    valuation: { growthWeight: 1.5, growthClamp: 0.3, volWeight: 3, volRef: 0.05 },
 
     reins: {
       qsCommission: 0.175,
@@ -114,6 +116,19 @@
       balanced: { label: 'Balanced (credit-heavy)', spread: 0.014, vol: 0.024, riskCharge: 0.14, crash: 0.04, crashProb: 0.012 },
       growth: { label: 'Growth (credit + equities)', spread: 0.026, vol: 0.06, riskCharge: 0.24, crash: 0.09, crashProb: 0.012 },
     },
+
+    // Financial-strength rating (best grade first). Score (0-100) moves toward a target built from solvency coverage (covLow..covHigh) and earnings volatility
+    // (volGood..volBad), weighted covWeight / 1 - covWeight. `vol` multiplies new business, `rol` multiplies reinsurance prices. A grade changes only `margin` points past its boundary.
+    rating: {
+      startScore: 60, smooth: 0.12, margin: 2, covWeight: 0.6, covLow: 1.0, covHigh: 2.0, volGood: 0.03, volBad: 0.12, volAssumed: 0.06,
+      grades: [
+        { label: 'A+', min: 75, vol: 1.05, rol: 0.93 }, { label: 'A', min: 58, vol: 1.0, rol: 1.0 }, { label: 'A-', min: 44, vol: 0.93, rol: 1.08 },
+        { label: 'BBB+', min: 30, vol: 0.84, rol: 1.2 }, { label: 'BBB', min: 0, vol: 0.72, rol: 1.35 }],
+    },
+
+    // PRA dividend assessment: a quarter-end dividend is capped so that own funds after paying still cover (divFloor + divStress) x SCR.
+    // divStress is the cushion for a bad year the PRA expects you to keep on top of the amber line.
+    pra: { divFloor: 1.25, divStress: 0.20 },
 
     // Raising equity: announced now, funds arrive `delay` months later, issued at a discount that widens when coverage is weak.
     // discount = min(maxDiscount, baseDiscount + discountSlope * max(0, discountRefCov - coverage at announcement)). `cost` is fees; `cooldown` = months between raises.

@@ -97,13 +97,15 @@
     cfg.keys.forEach((k) => (cfg.products[k].cededPerils || []).forEach((pk) => {
       if (cfg.products[k].perils.indexOf(pk) < 0 || !cfg.perils[pk].scheme) throw new Error('Product "' + k + '": cededPerils "' + pk + '" must be one of its perils and have a scheme.');
     }));
-    const sections = { correlation: ['inflation'], catHardening: ['slope', 'cap'], handling: ['leakMax', 'leakSlope', 'laeExp', 'retPerStep'], marketing: ['maxLift', 'slope'], valuation: ['growthWeight', 'growthClamp'],
+    const sections = { correlation: ['inflation'], catHardening: ['slope', 'cap'], handling: ['leakMax', 'leakSlope', 'laeExp', 'retPerStep'], marketing: ['maxLift', 'slope'], valuation: ['growthWeight', 'growthClamp', 'volWeight', 'volRef'], pra: ['divFloor', 'divStress'],
+      rating: ['startScore', 'smooth', 'margin', 'covWeight', 'covLow', 'covHigh', 'volGood', 'volBad', 'volAssumed'],
       fca: ['startScore', 'decay', 'fairValueFloor', 'fairValueWeight', 'handlingFloor', 'handlingWeight', 'reviewScore', 'reviewCostPM', 'enforceScore', 'enforceProb', 'scoreAfterFine', 'fineMin', 'fineRange', 'redressMin', 'redressRange', 'incidentProb', 'incidentMin', 'incidentRange'],
       equityRaise: ['cost', 'delay', 'baseDiscount', 'discountSlope', 'discountRefCov', 'maxDiscount', 'cooldown'] };
     Object.keys(sections).forEach((sec) => {
       if (!cfg[sec]) throw new Error('Profile "' + name + '" is missing the "' + sec + '" section (copy it from default.js).');
       sections[sec].forEach((f) => { if (typeof cfg[sec][f] !== 'number') throw new Error('Profile "' + name + '": ' + sec + '.' + f + ' must be a number.'); });
     });
+    if (!Array.isArray(cfg.rating.grades) || cfg.rating.grades.length < 2 || cfg.rating.grades[cfg.rating.grades.length - 1].min !== 0) throw new Error('Profile "' + name + '": rating.grades must list grades best first, each with label, min, vol and rol, and end with min 0.');
     if (!Array.isArray(cfg.scoring.terms) || !cfg.scoring.terms.length || cfg.scoring.terms.indexOf(cfg.scoring.defaultTerm) < 0) throw new Error('Profile "' + name + '": scoring.terms must list the game lengths in years and include scoring.defaultTerm.');
     Object.keys(cfg.invest).forEach((k) => {
       ['spread', 'vol', 'riskCharge', 'crash', 'crashProb'].forEach((f) => { if (typeof cfg.invest[k][f] !== 'number') throw new Error('Profile "' + name + '": invest.' + k + '.' + f + ' must be a number.'); });

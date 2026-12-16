@@ -17,7 +17,7 @@
     return out;
   };
 
-  const rolFor = (s, ret, lim) => C.reins.rolBase * C.reins.retFactor[ret] * C.reins.limFactor[lim] * s.market.rolIdx;
+  const rolFor = (s, ret, lim) => C.reins.rolBase * C.reins.retFactor[ret] * C.reins.limFactor[lim] * s.market.rolIdx * (s.rating ? C.rating.grades[s.rating.idx].rol : 1); // a weaker rating makes cover dearer
 
   NS.modules.reinsurance = {
     id: 'reinsurance',

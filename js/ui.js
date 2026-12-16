@@ -147,7 +147,7 @@
     return over +
       '<div class="panel"><h2>On your desk</h2><div class="desk">' + alerts(s).map((x) => '<a class="' + x.cls + '" href="' + x.href + '"><b>' + x.t + '</b><span>' + x.b + '</span></a>').join('') + '</div></div>' +  
       '<div class="panel"><div class="head"><div><div class="eyebrow">' + C.company.name + '</div><h1>Insurer overview</h1><div class="muted">' + (L ? 'Latest close: ' + L.label : 'Opening position') + '</div></div>' +
-      '<span class="pill ' + cap.status.key + '">' + cap.status.label + '</span></div>' +
+      '<span class="pill ' + cap.status.key + '">' + cap.status.label + ' · rated ' + C.rating.grades[s.rating.idx].label + '</span></div>' +
       '<div class="grid g4">' +
       '<div class="kpi"><div class="l">Quarter profit</div><div class="v">' + money(aq.profit) + '</div><div class="n">' + (q.length ? q.length + ' month' + (q.length > 1 ? 's' : '') + ' closed this quarter' : 'No months closed') + '</div></div>' +
       '<div class="kpi"><div class="l">Combined ratio</div><div class="v">' + (ttm.length ? pct(crOf(at)) : '—') + '</div><div class="n">Net, ' + (ttm.length ? 'last ' + ttm.length + ' month' + (ttm.length > 1 ? 's' : '') : 'no months yet') + ' (below 100% = underwriting profit)</div></div>' +
@@ -312,7 +312,7 @@
       '<tr class="tot"><td>Shareholders’ equity</td><td>' + money(ta - liab) + '</td></tr></table>' +
       '<p class="muted small">Book value per share £' + f1(f.equity / f.shares, 3) + ' · ' + f1(f.shares, 1) + 'm shares · dividends paid this year ' + money(ytd) + '.</p></div>' +
       '<div class="panel"><h2>Capital decisions</h2>' +
-      slider('dividendQ', 'Dividend per quarter', 0, 60, 5, 'm0', 'Paid at each quarter end if Solvency UK coverage is above ' + pct(C.solvency.amber, 0) + '. Shareholders like dividends, regulators like buffers.') +
+      slider('dividendQ', 'Dividend per quarter', 0, 60, 5, 'm0', 'Paid at each quarter end if the PRA agrees: it must leave coverage above ' + pct(C.pra.divFloor + C.pra.divStress, 0) + ' after a bad year. Right now the PRA would allow up to ' + money(s.cap.headroom || 0, 0) + ' in total. Shareholders like dividends, regulators like buffers.') +
       slider('targetSolvency', 'Your solvency target', 1.2, 2.2, 0.05, 'pc0', 'Your own risk appetite. The PRA expects you to stay well above 100%.') +
       raiseBox(s) + '</div></div>';
   };
@@ -331,6 +331,15 @@
       '<div class="grid g3"><div><div class="muted small">Solvency UK coverage</div><div class="big">' + pct(c.cov, 0) + '</div><div class="muted small">Own funds ' + money(c.own) + ' ÷ SCR ' + money(c.scr) + '</div></div>' +
       '<div><div class="muted small">Stress: 1-in-200 storm or flood</div><div class="big">' + pct(stress1, 0) + '</div><div class="muted small">Coverage afterwards (after tax relief)</div></div>' +
       '<div><div class="muted small">Stress: investment sell-off</div><div class="big">' + pct(stress2, 0) + '</div><div class="muted small">Coverage after a ' + pct(C.invest[s.policy.invest].riskCharge, 0) + ' fall</div></div></div></div>' +
+      '<div class="grid g2"><div class="panel"><h2>PRA dividend assessment</h2>' +
+      '<p class="muted small">Before any dividend the PRA asks: after paying, and after a bad year (a loss of ' + pct(C.pra.divStress, 0) + ' of the SCR), would you still be above ' + pct(C.pra.divFloor, 0) + '? Dividends are cut back to whatever passes that test.</p>' +
+      '<table><tr><td>Own funds</td><td>' + money(c.own, 0) + '</td></tr><tr><td>Level the PRA wants to protect (' + pct(C.pra.divFloor + C.pra.divStress, 0) + ' of SCR)</td><td>' + money((C.pra.divFloor + C.pra.divStress) * c.scr, 0) + '</td></tr>' +
+      '<tr class="tot"><td>Room for dividends now</td><td>' + money(c.headroom, 0) + '</td></tr>' +
+      '<tr><td>Dividend you have planned</td><td>' + money(s.policy.dividendQ, 0) + ' a quarter' + (s.policy.dividendQ > c.headroom ? ' ⚠ above the room available' : '') + '</td></tr></table></div>' +
+      '<div class="panel"><h2>Financial-strength rating</h2><div class="big">' + C.rating.grades[s.rating.idx].label + '</div>' +
+      '<p class="muted small">Set from solvency coverage and how steady your earnings are (' + pct(s.fin.volRatio || 0, 1) + ' volatility against equity). Reinsurance smooths results and so protects the rating. The rating affects new business (' + f1(C.rating.grades[s.rating.idx].vol, 2) + '× normal) and reinsurance prices (' + f1(C.rating.grades[s.rating.idx].rol, 2) + '× normal).</p>' +
+      '<table>' + C.rating.grades.map((g, i) => '<tr' + (i === s.rating.idx ? ' class="tot"' : '') + '><td>' + g.label + (i === s.rating.idx ? ' (you)' : '') + '</td><td>from a score of ' + g.min + '</td></tr>').join('') + '</table>' +
+      '<p class="muted small">Your score: ' + f1(s.rating.score, 0) + ' / 100.</p></div></div>' +
       '<div class="grid g2"><div class="panel"><h2>What drives your capital requirement</h2><div class="bars">' + comps.map((x) => '<div class="b"><span>' + x[0] + '</span><div><div class="bar ' + x[2] + '" style="width:' + (x[1] / mx * 100).toFixed(0) + '%"></div></div><span class="num">' + money(x[1], 0) + '</span></div>').join('') + '</div>' +
       '<p class="muted small">Simplified standard-formula approach. Components combine with diversification, so the SCR (' + money(c.scr, 0) + ') is less than their sum.</p>' +
       '<table><tr><td>Amber (distributions blocked) below</td><td>' + pct(C.solvency.amber, 0) + '</td></tr><tr><td>Recovery plan below</td><td>' + pct(C.solvency.red, 0) + '</td></tr><tr><td>Resolution (two months) below</td><td>' + pct(C.solvency.resolution, 0) + '</td></tr></table></div>' +

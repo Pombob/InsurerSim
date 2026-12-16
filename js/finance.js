@@ -67,12 +67,16 @@
       const tax = pretax * C.taxRate;
       const profit = pretax - tax;
 
-      // Dividends at quarter end, if the regulator would be comfortable.
+      // Dividends at quarter end, if the PRA would be comfortable: coverage must stay above amber now, and above floor + stress after paying.
       let div = 0;
       if ([2, 5, 8, 11].indexOf(month) >= 0 && s.policy.dividendQ > 0) {
-        const cov = s.cap ? s.cap.cov : 9;
-        if (cov >= C.solvency.amber) div = Math.min(s.policy.dividendQ, Math.max(0, f.equity + profit));
-        else ctx.notes.push('Dividend of £' + s.policy.dividendQ.toFixed(0) + 'm withheld: Solvency UK coverage is below the ' + (C.solvency.amber * 100).toFixed(0) + '% the PRA expects before distributions.');
+        const cov = s.cap ? s.cap.cov : 9, req = s.policy.dividendQ;
+        const allowed = s.cap && s.cap.headroom !== undefined ? Math.max(0, s.cap.headroom + profit) : req;
+        if (cov < C.solvency.amber) ctx.notes.push('Dividend of £' + req.toFixed(0) + 'm withheld: Solvency UK coverage is below the ' + (C.solvency.amber * 100).toFixed(0) + '% the PRA expects before distributions.');
+        else {
+          div = Math.min(req, allowed, Math.max(0, f.equity + profit));
+          if (div < req - 1e-9) ctx.notes.push('PRA dividend assessment: you asked to pay £' + req.toFixed(0) + 'm but only £' + div.toFixed(0) + 'm was allowed. After the payment and a bad year the PRA wants coverage to stay above ' + ((C.pra.divFloor + C.pra.divStress) * 100).toFixed(0) + '%.');
+        }
       }
       f.equity += profit - div;
       f.cumDivPS += div / f.shares;
@@ -96,13 +100,22 @@
         const g = pol(s.history[s.history.length - 1]) / pol(s.history[s.history.length - 12]) - 1;
         gterm = C.valuation.growthWeight * R.clamp(g, -C.valuation.growthClamp, C.valuation.growthClamp);
       }
-      const pb = R.clamp(1 + 2 * (roe - C.coe) + gterm, 0.7, 1.6);
+      // Earnings volatility: how far monthly profit swings (annualised) relative to equity. Investors pay less for lumpy earnings, and so do rating agencies.
+      let volRatio = 0;
+      if (f.profitQ.length >= 12) {
+        const mu = f.profitQ.reduce((a, b) => a + b, 0) / f.profitQ.length;
+        const sdm = Math.sqrt(f.profitQ.reduce((a, b) => a + (b - mu) * (b - mu), 0) / f.profitQ.length);
+        volRatio = sdm * Math.sqrt(12) / Math.max(1, f.equity);
+      }
+      f.volRatio = volRatio;
+      const volPen = C.valuation.volWeight * Math.max(0, volRatio - C.valuation.volRef);
+      const pb = R.clamp(1 + 2 * (roe - C.coe) + gterm - volPen, 0.7, 1.6);
       const cov = s.cap ? s.cap.cov : 1.7;
       const solvPen = R.clamp(0.7 + (cov - 1.0), 0.5, 1);
       const target = pb * solvPen * f.equity / f.shares;
       f.price = Math.max(0.01, f.price + 0.18 * (target - f.price) + 0.012 * f.price * R.normal(r));
 
-      ctx.fin = { earned, written, nep, netInc, expenses, reinsCost, uw, invIncome: inv.income, interest, regCost: ctx.reg.cost, pretax, tax, profit, div, roe, pb,
+      ctx.fin = { earned, written, nep, netInc, expenses, reinsCost, uw, invIncome: inv.income, interest, regCost: ctx.reg.cost, pretax, tax, profit, div, roe, pb, volRatio,
         acq, mkt, oh, levy, lae: cl.lae, commission: re.commission };
     },
   };

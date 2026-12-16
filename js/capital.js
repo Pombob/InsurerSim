@@ -52,7 +52,9 @@
     const op = C.solvency.opRisk * grossEarned12;
     const scr = bscr + op;
     const own = f.equity + Math.min(C.subDebt, 0.5 * scr);
-    return { scr, own, cov: own / scr, parts: { premRes: prem, cat, market: mk, credit: cr, op, nl, bscr, lob, gross200, net200: net } };
+    // PRA dividend assessment: own funds above (floor + stress) x SCR can be paid out without leaving the firm short after a bad year.
+    const headroom = Math.max(0, own - (C.pra.divFloor + C.pra.divStress) * scr);
+    return { scr, own, cov: own / scr, headroom, parts: { premRes: prem, cat, market: mk, credit: cr, op, nl, bscr, lob, gross200, net200: net } };
   }
 
   function statusOf(cov, target) {

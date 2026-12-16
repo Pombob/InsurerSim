@@ -8,7 +8,7 @@
   'use strict';
   const NS = root.InsurerSim, R = NS.R, C = NS.Config;
 
-  const ORDER = ['market', 'underwriting', 'claims', 'reinsurance', 'investments', 'regulation', 'finance', 'capital'];
+  const ORDER = ['market', 'underwriting', 'claims', 'reinsurance', 'investments', 'regulation', 'finance', 'capital', 'rating'];
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
   function defaultPolicy() {

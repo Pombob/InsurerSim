@@ -2,7 +2,7 @@
  *            node tests/run-tests.js --check [--profile=name]     assertions (exit code 1 on failure)
  *            node tests/run-all.js                                 assertions for every profile      */
 'use strict';
-const { E, C, profile } = require('./load.js');
+const { NS, E, C, profile } = require('./load.js');
 
 const pct = (x, d = 1) => (x * 100).toFixed(d) + '%';
 const m1 = (x) => x.toFixed(1);
@@ -144,16 +144,50 @@ if (process.argv.includes('--check')) {
       E.step(lo); E.step(hi); E.step(mid);
       costLo += lo.last.detail.re.schemeCost; costHi += hi.last.detail.re.schemeCost; costMid += mid.last.detail.re.schemeCost;
       lo.last.events.forEach((e, j) => {
-        if (e.peril !== pk) return;
         const eh = hi.last.events[j];
+        if (e.peril !== pk || !eh || eh.name !== e.name) return; // once volumes differ the random streams drift apart, so only compare the same event
         seen++;
-        ratioOk = ratioOk && Math.abs(eh.lines[k0] / e.lines[k0] - (1 - sc.levels[sc.levels.length - 1].cede) / (1 - sc.levels[0].cede)) < 1e-9;
+        const perPol = (g, ev) => ev.lines[k0] / (g.prod[k0].policies * g.market.infl[k0].idx); // loss per policy, so volume differences do not matter
+        ratioOk = ratioOk && Math.abs(perPol(hi, eh) / perPol(lo, e) - (1 - sc.levels[sc.levels.length - 1].cede) / (1 - sc.levels[0].cede)) < 1e-9;
       });
     }
     ok(Math.abs(costMid) < 1e-9, 'the standard Flood Re level has no extra premium');
     ok(costHi > 0 && costLo < 0, 'ceding more costs premium and ceding less saves it (£' + costHi.toFixed(1) + 'm and £' + costLo.toFixed(1) + 'm over three years)');
     ok(seen > 0 && ratioOk, 'the same flood is smaller on an eligible line when more is ceded (' + seen + ' floods compared)');
     ok(hi.cap.parts.cat < lo.cap.parts.cat, 'ceding more lowers the catastrophe capital requirement');
+  }
+
+  // PRA dividend assessment: a big dividend is cut back to what the capital test allows, with an explanation
+  {
+    let cut = 0, cutNoted = 0, paid = 0, minAfter = 9;
+    for (let seed = 1; seed <= 8; seed++) {
+      const g = E.newGame(seed, 0); g.policy.dividendQ = 60;
+      for (let i = 0; i < 36 && !g.over; i++) {
+        const head = g.cap.headroom;
+        E.step(g);
+        if ([2, 5, 8, 11].indexOf(g.last.m) >= 0 && g.last.cov >= C.solvency.amber) {
+          if (g.last.div < 60 - 1e-6) { cut++; if (g.last.notes.some((n) => n.indexOf('PRA dividend assessment') === 0 || n.indexOf('Dividend of') === 0)) cutNoted++; }
+          paid += g.last.div; minAfter = Math.min(minAfter, g.last.div - (head + g.last.profit));
+        }
+      }
+    }
+    ok(cut > 0 && cutNoted === cut, 'an oversized dividend is cut back and explained (' + cutNoted + ' of ' + cut + ' cuts carried a note)');
+    ok(minAfter <= 1e-6, 'a dividend never exceeds the room the PRA test allows');
+    ok(paid > 0, 'dividends are still paid when the test allows them (£' + paid.toFixed(0) + 'm across 8 games)');
+  }
+
+  // Rating: strong coverage and steady earnings score higher; a weaker rating costs volume and makes cover dearer
+  {
+    const RM = NS.modules.rating, rt = C.rating;
+    ok(RM.targetScore(2.0, 0.03) > RM.targetScore(1.3, 0.03) && RM.targetScore(1.7, 0.03) > RM.targetScore(1.7, 0.12), 'the rating score rises with coverage and falls with earnings volatility');
+    ok(RM.gradeFor(rt.grades[1].min - 1, 1) === 1 && RM.gradeFor(rt.grades[1].min - rt.margin - 1, 1) === 2, 'a rating moves only after crossing a boundary by the margin');
+    const good = E.newGame(3, 0), bad = E.newGame(3, 0);
+    good.rating.idx = 0; bad.rating.idx = rt.grades.length - 1;
+    const rolGood = NS.modules.reinsurance.rolFor(good, 25, 100), rolBad = NS.modules.reinsurance.rolFor(bad, 25, 100);
+    E.step(good); E.step(bad);
+    const nbGood = C.keys.reduce((a, k) => a + good.last.detail.u[k].nb, 0), nbBad = C.keys.reduce((a, k) => a + bad.last.detail.u[k].nb, 0);
+    ok(nbBad < nbGood * 0.9, 'a weak rating costs new business (' + Math.round(nbBad) + ' vs ' + Math.round(nbGood) + ' policies in a month)');
+    ok(rolBad > rolGood, 'a weak rating makes catastrophe cover dearer');
   }
 
   // The reinsurance renewal window is never skipped: runs stop with December still to play
