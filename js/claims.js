@@ -107,6 +107,7 @@
       s.cohorts = {}; s.tri = {};
       KEYS.forEach((k) => {
         s.cohorts[k] = [];
+        if (C.dormant.indexOf(k) >= 0) { s.tri[k] = []; return; }
         const cfg = C.products[k], len = cfg.pattern.length;
         for (let a = 1; a < len; a++) {
           const month = (((C.start.month - a) % 12) + 12) % 12;

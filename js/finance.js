@@ -45,7 +45,7 @@
       s.fin.price0 = s.fin.price = s.fin.equity / s.fin.shares;
       KEYS.forEach((k) => {
         const cfg = C.products[k];
-        const m = cfg.policies0 * cfg.price0 / 12 / 1e6 * (1 - C.reins.qs0);
+        const m = C.dormant.indexOf(k) >= 0 ? 0 : cfg.policies0 * cfg.price0 / 12 / 1e6 * (1 - C.reins.qs0);
         for (let i = 0; i < 12; i++) s.fin.nepQ[k].push(m);
       });
     },
@@ -96,7 +96,7 @@
       // Franchise value: a growing book is worth more than a shrinking one, all else equal.
       let gterm = 0;
       if (s.history.length >= 12) {
-        const pol = (h) => KEYS.reduce((a, k) => a + h.policies[k], 0);
+        const pol = (h) => KEYS.reduce((a, k) => a + h.policies[k] * C.products[k].price0, 0); // volume at constant prices, so a new, larger-ticket line counts for what it is
         const g = pol(s.history[s.history.length - 1]) / pol(s.history[s.history.length - 12]) - 1;
         gterm = C.valuation.growthWeight * R.clamp(g, -C.valuation.growthClamp, C.valuation.growthClamp);
       }

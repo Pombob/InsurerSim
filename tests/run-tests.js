@@ -42,7 +42,7 @@ if (process.argv.includes('--check')) {
   const s0 = E.newGame(1, 0);
   ok(s0.cap.cov > 1.4 && s0.cap.cov < 2.2, 'opening Solvency UK coverage is realistic (' + pct(s0.cap.cov, 0) + ')');
   ok(s0.fin.investments > 100, 'opening investments positive (£' + m1(s0.fin.investments) + 'm)');
-  ok(C.keys.every((k) => s0.prod[k] && s0.policy[k] && s0.cohorts[k].length > 0), 'every product has state, policy and opening reserves (' + C.keys.join(', ') + ')');
+  ok(C.keys.every((k) => s0.prod[k] && s0.policy[k] && (C.dormant.indexOf(k) >= 0 || s0.cohorts[k].length > 0)), 'every product has state, policy and (if running) opening reserves (' + C.keys.join(', ') + ')');
 
   const a = runGame(7, 36), b = runGame(7, 36);
   ok(JSON.stringify(a.history.map((h) => h.profit)) === JSON.stringify(b.history.map((h) => h.profit)), 'same seed gives identical game');
@@ -118,7 +118,7 @@ if (process.argv.includes('--check')) {
         E.step(g);
         g.last.events.forEach((e) => {
           events++;
-          const exposed = C.keys.filter((k) => C.products[k].perils.indexOf(e.peril) >= 0);
+          const exposed = C.keys.filter((k) => C.dormant.indexOf(k) < 0 && C.products[k].perils.indexOf(e.peril) >= 0);
           if (exposed.every((k) => e.lines[k] > 0)) shared++;
         });
         C.keys.forEach((k) => { dx[k].push(g.market.infl[k].rate - last[k]); last[k] = g.market.infl[k].rate; });
@@ -176,6 +176,28 @@ if (process.argv.includes('--check')) {
       C.keys.forEach((kk) => { const v = cv(h, kk); let tru = 0; h.cohorts[kk].forEach((co) => { if (v.rows.some((r) => r.complete && r.ay === NS.helpers.ayOf(co.acc))) tru += co.trueCore + co.trueCat - co.paid; }); n++; if (tru >= v.low && tru <= v.high) inside++; });
     }
     ok(inside / n > 0.65, 'the true unpaid cost falls inside the actuarial range most of the time (' + inside + ' of ' + n + ')');
+  }
+
+  // Expansion: a dormant line costs nothing until launched, can be launched once inside its window, then behaves like any other line
+  if (C.expansion) {
+    const ex = C.expansion, xk = ex.product, g = E.newGame(7, 0);
+    const o0 = E.expansionOffer(g);
+    ok(o0.status === 'early' && !g.prod[xk].live && g.prod[xk].policies === 0, 'the new line is dormant at the start (' + o0.name + ')');
+    ok(!E.launchLine(g).ok, 'the new line cannot be launched before its window');
+    for (let i = 0; i < ex.fromMonth; i++) { E.step(g); }
+    ok(g.history.every((h) => h.written[xk] === 0 && h.policies[xk] === 0 && h.incBy[xk] === 0), 'a dormant line writes no premium and has no claims');
+    ok(E.expansionOffer(g).status === 'open', 'the offer opens at the start of year 3');
+    const before = g.cap.scr, gwpBefore = g.last.gwp;
+    const r = E.launchLine(g);
+    ok(r.ok && g.prod[xk].live && Math.abs(g.prod[xk].policies - ex.startShare * C.products[xk].policies0) < 1e-6, 'launching starts the line at its starting share of volume');
+    ok(!E.launchLine(g).ok, 'it cannot be launched twice');
+    const copy = JSON.parse(JSON.stringify(g));
+    for (let i = 0; i < 24; i++) { E.step(g); E.step(copy); }
+    ok(g.history[g.history.length - 1].written[xk] > 0 && g.cap.scr > before * 1.02, 'once launched it writes premium and adds to the capital requirement (SCR £' + before.toFixed(0) + 'm to £' + g.cap.scr.toFixed(0) + 'm)');
+    ok(g.fin.equity === copy.fin.equity && g.t === copy.t, 'a game saved after launching resumes identically');
+    const lateG = E.newGame(7, 0);
+    for (let i = 0; i < ex.toMonth; i++) E.step(lateG);
+    ok(E.expansionOffer(lateG).status === 'lapsed' && !E.launchLine(lateG).ok, 'the offer lapses if it is not taken');
   }
 
   // PRA dividend assessment: a big dividend is cut back to what the capital test allows, with an explanation

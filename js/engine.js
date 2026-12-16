@@ -116,6 +116,38 @@
       return Math.max(1, n);
     },
 
+    /** The expansion on offer, if any: its status ('early', 'open', 'launched' or 'lapsed') and what it would involve. */
+    expansionOffer(s) {
+      const ex = C.expansion;
+      if (!ex) return null;
+      const P = s.prod[ex.product], cfg = C.products[ex.product];
+      const status = P.live ? 'launched' : s.t < ex.fromMonth ? 'early' : s.t < ex.toMonth ? 'open' : 'lapsed';
+      const gwp = cfg.policies0 * cfg.price0 / 1e6;
+      // Rough capital need at full size: premium and reserve risk, before diversification with the other lines.
+      const capital = 3 * Math.sqrt(Math.pow(cfg.sigmaPrem * gwp, 2) + Math.pow(cfg.sigmaRes * 0.6 * gwp, 2));
+      return { status, product: ex.product, name: cfg.name, headline: ex.headline, blurb: ex.blurb, gwp, startGwp: ex.startShare * gwp, setupCost: ex.setupCost, capital,
+        opensIn: Math.max(0, ex.fromMonth - s.t), closesIn: Math.max(0, ex.toMonth - s.t), perils: cfg.perils };
+    },
+
+    /** Launch the expansion line (once, inside its window). Returns { ok, message }. */
+    launchLine(s) {
+      const o = Engine.expansionOffer(s);
+      if (!o) return { ok: false, message: 'There is no new line on offer.' };
+      if (s.over) return { ok: false, message: 'The game has ended.' };
+      if (o.status === 'launched') return { ok: false, message: o.name + ' is already running.' };
+      if (o.status !== 'open') return { ok: false, message: o.status === 'early' ? 'The opportunity opens in ' + o.opensIn + ' months.' : 'The window for this opportunity has closed.' };
+      const ex = C.expansion, cfg = C.products[ex.product], P = s.prod[ex.product], inf = s.market.infl[ex.product];
+      P.live = true;
+      P.policies = ex.startShare * cfg.policies0;
+      P.pf = s.market.price[ex.product];
+      P.upr = 0.5 * P.policies * P.pf / 1e6;
+      P.mix = 1; P.mixPrior = 1; P.retention = cfg.ret0; P.setupLeft = 12; P.launchedAt = s.t;
+      inf.assumed = inf.idx; // the actuaries start from the cost levels of the day
+      s.tri[ex.product] = [];
+      s.log.push({ t: s.t, label: label(s.date), text: 'Launched ' + cfg.name + ' with ' + Math.round(P.policies).toLocaleString('en-GB') + ' policies; set-up costs of £' + ex.setupCost.toFixed(0) + 'm over the first year.' });
+      return { ok: true, message: 'Launched ' + cfg.name + '. Set its prices and appetite under its own tab.' };
+    },
+
     /** Total shareholder return since the start of the game. */
     tsr(s) { return (s.fin.price + s.fin.cumDivPS) / s.fin.price0 - 1; },
 

@@ -55,6 +55,29 @@
         perils: ['wind', 'flood'], // which weather perils hit this book (ids from `perils` below)
         cededPerils: ['flood'], // perils eligible for the industry scheme (Flood Re) set out under `perils`
       },
+      sme: {
+        key: 'sme', name: 'SME property',
+        // Dormant until launched (see `expansion`). Priced near market; broker-sold, so acquisition and overhead costs are high.
+        policies0: 70000, price0: 1180, ret0: 0.85, elNB: 3.0, elRet: 0.9,
+        attrFreq: 0.08, attrSev: 5000, largeFreq: 0.0035, largeMean: 62000, largeSigma: 1.3,
+        aggNoise: 0.05, lae: 0.085,
+        inflMean: 0.045, inflVol: 0.028,
+        acqNew: 220, acqRen: 95, mktBase: 0.15, ohPerPolicy: 195, ohFixed: 0.3, levy: 0.008, // ohFixed = share of overhead that does not shrink with volume (default 0.6)
+        sigmaPrem: 0.12, sigmaRes: 0.12,
+        season: [1.1, 1.05, 1.0, 0.95, 0.93, 0.93, 0.95, 0.95, 0.97, 1.0, 1.03, 1.1],
+        payout: { head: [0.14, 0.30, 0.43, 0.54, 0.63, 0.70, 0.76, 0.81, 0.85, 0.88, 0.90, 0.92], len: 48, residual: 0.02 },
+        perils: ['wind', 'flood'], perilScale: { wind: 3.0, flood: 2.4 }, // business premises: a storm costs far more per policy than at home; Flood Re does not cover commercial property
+      },
+    },
+
+    // Expansion: a line the player may launch once, in the window fromMonth..toMonth (months since the start; 24 = January of year 3).
+    // The product itself sits under `products` and stays dormant (no policies, costs or claims) until launched. startShare = share of its
+    // policies0 on day one (it then grows toward policies0 at market prices); setupCost (£m) is spread over the first 12 months;
+    // for rampMonths after launch, new business gets a launch push of up to +rampBoost (fading to nothing).
+    expansion: {
+      product: 'sme', fromMonth: 24, toMonth: 36, startShare: 0.3, setupCost: 10, rampMonths: 36, rampBoost: 2.0,
+      headline: 'Expand into SME commercial property',
+      blurb: 'Shops, offices and light-industrial units insured through brokers. Bigger premiums, a bigger and more varied loss history, and room to grow, but it shares storms and floods with your home book, so a bad winter hurts both at once. Your capital requirement will rise before the premium does.',
     },
 
     // Weather perils hitting the home book. meanPP = mean loss per policy per event (£).

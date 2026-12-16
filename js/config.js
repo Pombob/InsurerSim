@@ -12,7 +12,7 @@
   const NS = (root.InsurerSim = root.InsurerSim || {});
   NS.profiles = NS.profiles || {};
 
-  const RESERVED = ['overview', 'claims', 'reins', 'invest', 'finance', 'risk', 'past', 'help', 'board'];
+  const RESERVED = ['overview', 'claims', 'reins', 'invest', 'finance', 'risk', 'past', 'help', 'board', 'expand'];
   const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
 
   /** Cumulative % of a month's claims paid by development month (age 0 = end of accident month). */
@@ -110,7 +110,15 @@
     Object.keys(cfg.invest).forEach((k) => {
       ['spread', 'vol', 'riskCharge', 'crash', 'crashProb'].forEach((f) => { if (typeof cfg.invest[k][f] !== 'number') throw new Error('Profile "' + name + '": invest.' + k + '.' + f + ' must be a number.'); });
     });
-    cfg.openingGWP = cfg.keys.reduce((a, k) => a + cfg.products[k].policies0 * cfg.products[k].price0, 0) / 1e6;
+    cfg.dormant = [];
+    if (cfg.expansion) {
+      const ex = cfg.expansion;
+      if (!cfg.products[ex.product]) throw new Error('Profile "' + name + '": expansion.product "' + ex.product + '" is not one of the products.');
+      ['fromMonth', 'toMonth', 'startShare', 'setupCost', 'rampMonths', 'rampBoost'].forEach((f) => { if (typeof ex[f] !== 'number') throw new Error('Profile "' + name + '": expansion.' + f + ' must be a number.'); });
+      if (cfg.keys.length < 2) throw new Error('Profile "' + name + '": an expansion needs at least one other product to start with.');
+      cfg.dormant = [ex.product];
+    }
+    cfg.openingGWP = cfg.keys.filter((k) => cfg.dormant.indexOf(k) < 0).reduce((a, k) => a + cfg.products[k].policies0 * cfg.products[k].price0, 0) / 1e6;
     cfg.hasPerils = cfg.keys.some((k) => cfg.products[k].perils.length > 0);
     return cfg;
   }

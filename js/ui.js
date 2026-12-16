@@ -3,6 +3,7 @@
   'use strict';
   const NS = window.InsurerSim, E = NS.Engine, C = NS.Config, St = NS.Store, H = NS.helpers;
   const KEYS = C.keys;
+  const LK = () => KEYS.filter((k) => H.isLive(app.s, k)); // lines that are running (a line not yet launched is hidden)
   const app = { s: null, view: 'overview', running: false, timer: null, left: 0, mode: 'q', speed: 300, status: 'Ready. Set your policy, then run a quarter.' };
   const $ = (sel) => document.querySelector(sel);
 
@@ -85,14 +86,16 @@
   function alerts(s) {
     const out = [];
     if (reinWindow(s)) out.push({ href: '#/reins', cls: '', t: 'Reinsurance renewal window is open', b: 'Terms chosen now take effect on 1 January and then stay fixed for the year.' });
-    KEYS.forEach((k) => {
+    LK().forEach((k) => {
       const cfg = C.products[k], price = s.market.price[k] * (1 + s.policy[k].priceVsMkt / 100), ind = breakEven(s, k) / price;
       if (ind > 1.06) out.push({ href: '#/' + k, cls: 'bad', t: cfg.name + ' price looks inadequate', b: 'Indicated cost is ' + pct(ind, 0) + ' of your premium before investment income. Consider raising price.' });
       else if (ind < 0.88) out.push({ href: '#/' + k, cls: 'good', t: cfg.name + ' margin is wide', b: 'Indicated cost is only ' + pct(ind, 0) + ' of premium. You could cut price to win share.' });
     });
+    const ox = E.expansionOffer(s);
+    if (ox && ox.status === 'open') out.push({ href: '#/expand', cls: 'good', t: 'New line on offer: ' + ox.name, b: 'A one-off chance to expand. The window closes in ' + ox.closesIn + ' months.' });
     if (s.cap.cov < s.policy.targetSolvency) out.push({ href: '#/risk', cls: 'bad', t: 'Solvency coverage is below your ' + pct(s.policy.targetSolvency, 0) + ' target', b: 'Currently ' + pct(s.cap.cov, 0) + '. Reinsure more, reduce risk or raise capital (a raise takes ' + C.equityRaise.delay + ' months to arrive).' });
     if (s.reg.fcaScore > C.fca.reviewScore - 10) out.push({ href: '#/risk', cls: 'bad', t: s.reg.review ? 'The FCA is reviewing your conduct' : 'FCA conduct risk is rising', b: 'Score ' + f1(s.reg.fcaScore, 0) + '/100. Check fair value (claims paid ÷ premium) and claims-handling spend.' });
-    KEYS.forEach((k) => { const r = s.market.infl[k].rate; if (r > C.products[k].inflMean + 0.02) out.push({ href: '#/' + k, cls: 'bad', t: C.products[k].name + ' claims inflation is running at ' + pct(r, 1), b: 'Competitors lag cost increases. Pricing ahead of the market protects margin.' }); });
+    LK().forEach((k) => { const r = s.market.infl[k].rate; if (r > C.products[k].inflMean + 0.02) out.push({ href: '#/' + k, cls: 'bad', t: C.products[k].name + ' claims inflation is running at ' + pct(r, 1), b: 'Competitors lag cost increases. Pricing ahead of the market protects margin.' }); });
     if (!out.length) out.push({ href: '#/finance', cls: 'good', t: 'Nothing urgent', b: 'Run the next quarter, or review finance and capital.' });
     return out.slice(0, 4);
   }
@@ -128,7 +131,7 @@
   views.overview = function (s) {
     const L = s.last, rows = s.history, f = s.fin;
     const q = L ? rows.filter((r) => sameQuarter(r, L)) : [], ttm = rows.slice(-12), aq = agg(q), at = agg(ttm);
-    const open = KEYS.reduce((a, k) => a + C.products[k].policies0 * C.products[k].price0, 0) / 1e6;
+    const open = C.openingGWP;
     const gwpAnn = ttm.length ? at.gwp * 12 / ttm.length : open;
     const a = s.rein.active, cap = s.cap;
     const last24 = rows.slice(-24);
@@ -183,7 +186,7 @@
     const rank = Math.max(1, Math.min(20, Math.round(11 + 80 * (rel - 1))));
     const L = s.last ? s.last.detail.u[k] : null;
     const rows = s.history.slice(-24);
-    const tabs = '<div class="tabs">' + KEYS.map((x) => '<a href="#/' + x + '" class="' + (x === k ? 'on' : '') + '">' + C.products[x].name + '</a>').join('') + '</div>';
+    const tabs = '<div class="tabs">' + LK().map((x) => '<a href="#/' + x + '" class="' + (x === k ? 'on' : '') + '">' + C.products[x].name + '</a>').join('') + '</div>';
     return tabs +
       '<div class="grid g2"><div class="panel"><div class="eyebrow">Operate</div><h2>' + cfg.name + ' decisions</h2>' +
       slider(k + '.priceVsMkt', 'Price vs market average', -15, 15, 0.5, 'sign', 'Applies to new and renewing customers alike. Price-walking is banned, so renewals cannot be charged more than new customers.') +
@@ -207,7 +210,7 @@
       spark(rows.map((r) => r.priceRel[k]), 'Your price relative to market', (v) => f1(v, 3) + '×') +
       spark(rows.map((r) => r.incBy[k] / r.earnedBy[k]), 'Gross loss ratio (monthly)', (v) => pct(v, 0)) + '</div></div>';
   }
-  KEYS.forEach((k) => { views[k] = (s) => product(s, k); });
+  KEYS.forEach((k) => { views[k] = (s) => (H.isLive(s, k) ? product(s, k) : views.expand(s)); });
 
   function reservePanel(s, k) {
     const v = NS.modules.claims.reserveView(s, k), cols = Math.max.apply(null, v.rows.map((r) => r.cum.length).concat([1]));
@@ -231,7 +234,7 @@
       '<p class="muted">Each month of accidents is booked at your actuaries’ best estimate. The true cost emerges slowly as claims are paid, so reserves can later be released or need strengthening.</p>' +
       slider('prudence', 'Reserving prudence', 0, 0.1, 0.005, 'pc1', 'Margin added to unpaid claims above best estimate. More prudence lowers profit today but cushions against bad surprises.') + '</div>' +
       '<div class="grid g2"><div class="panel"><h2>Reserves by product</h2><div class="table-wrap"><table><tr><th>Product</th><th>Gross reserves</th><th>Paid last month</th><th>Incurred last month</th><th>Prior-period movement</th></tr>' +
-      KEYS.map((k) => '<tr><td>' + C.products[k].name + '</td><td>' + money(cohortRes(s, k)) + '</td><td>' + (dev ? money(dev[k].paid) : '—') + '</td><td>' + (dev ? money(dev[k].inc) : '—') + '</td><td>' + (dev ? signed(dev[k].incDev) + 'm' : '—') + '</td></tr>').join('') +
+      LK().map((k) => '<tr><td>' + C.products[k].name + '</td><td>' + money(cohortRes(s, k)) + '</td><td>' + (dev ? money(dev[k].paid) : '—') + '</td><td>' + (dev ? money(dev[k].inc) : '—') + '</td><td>' + (dev ? signed(dev[k].incDev) + 'm' : '—') + '</td></tr>').join('') +
       '<tr class="tot"><td>Total</td><td>' + money(s.fin.grossRes) + '</td><td>' + (L ? money(L.paid) : '—') + '</td><td>' + (L ? money(L.grossInc) : '—') + '</td><td>' + (L ? signed(L.devPrior) + 'm' : '—') + '</td></tr></table></div>' +
       '<p class="muted small">Prior-period movement: positive means reserves for earlier months were strengthened (bad news); negative means a release.</p></div>' +
       '<div class="panel"><h2>Last 12 months</h2><table>' +
@@ -242,10 +245,33 @@
       spark(rows.slice(-24).map((r) => r.devPrior), 'Prior-period reserve movement (monthly)') + '</div></div>' +
       '<div class="panel"><h2>Reserve triangles &amp; the actuaries’ range</h2>' +
       '<p class="muted small">Each row is an accident year; each column is how much of it had been paid by the end of each year after. The actuaries project the finished years to their final cost (chain ladder) and give a range, so you can judge whether your booked reserves look thin, fair or generous. The central estimate carries an error of its own, so treat the range as a guide, not the truth.</p>' +
-      KEYS.filter((k) => s.tri && s.tri[k]).map((k) => reservePanel(s, k)).join('') + '</div>' +
+      LK().filter((k) => s.tri && s.tri[k]).map((k) => reservePanel(s, k)).join('') + '</div>' +
       '<div class="panel"><h2>Weather &amp; catastrophe events</h2>' + (evs.length
         ? '<div class="table-wrap"><table><tr><th>When</th><th>Event</th><th>Lines hit</th><th>Gross loss</th><th>Reinsurance recovery</th><th>Net to you</th></tr>' + evs.map((x) => '<tr><td>' + x.label + '</td><td>' + x.e.name + '</td><td>' + Object.keys(x.e.lines || {}).filter((k) => x.e.lines[k] > 0).map((k) => C.products[k].name + ' ' + money(x.e.lines[k])).join(', ') + '</td><td>' + money(x.e.gross) + '</td><td>' + money(x.e.rec) + '</td><td>' + money(x.e.net) + '</td></tr>').join('') + '</table></div>'
         : '<p class="muted">' + (C.hasPerils ? 'No storms, floods or other catastrophe events yet. Winter is the dangerous season for property books.' : 'This profile has no catastrophe perils.') + '</p>') + '</div>';
+  };
+
+  views.expand = function (s) {
+    const o = E.expansionOffer(s);
+    if (!o) return '<div class="panel"><div class="eyebrow">Operate</div><h1>New line of business</h1><p class="muted">This insurer has no new line on offer.</p></div>';
+    const exposed = C.keys.filter((k) => k !== o.product && H.isLive(s, k) && C.products[k].perils.some((p) => o.perils.indexOf(p) >= 0)).map((k) => C.products[k].name.toLowerCase());
+    const head = '<div class="panel"><div class="eyebrow">Operate</div><h1>' + o.headline + '</h1>';
+    if (o.status === 'launched') return head + '<p>' + o.name + ' is running. Manage it from its own tab.</p><p><a class="btn btn-primary" href="#/' + o.product + '">Go to ' + o.name + '</a></p></div>';
+    if (o.status === 'lapsed') return head + '<p class="muted">The window for this opportunity has closed. Another chance may come in a future game.</p></div>';
+    return head + '<p>' + o.blurb + '</p>' +
+      (o.status === 'early' ? '<div class="lock">This opportunity opens in ' + o.opensIn + ' months (January of year 3).</div>' : '<div class="lock" style="background:#dcfae6;color:#067647">Open for ' + o.closesIn + ' more months. You can launch once; after that it stays.</div>') + '</div>' +
+      '<div class="grid g2"><div class="panel"><h2>What it involves</h2><table>' +
+      '<tr><td>Premium at full size</td><td>' + money(o.gwp, 0) + ' a year (you start at about ' + money(o.startGwp, 0) + ')</td></tr>' +
+      '<tr><td>Set-up cost</td><td>' + money(o.setupCost, 0) + ' over the first year</td></tr>' +
+      '<tr><td>Extra capital at full size</td><td>about ' + money(o.capital, 0) + ' before diversification</td></tr>' +
+      '<tr><td>Weather exposure</td><td>' + (o.perils.length ? o.perils.map((p) => C.perils[p].label.toLowerCase()).join(' and ') : 'none') + '</td></tr>' +
+      '<tr><td>Your capital now</td><td>' + pct(s.cap.cov, 0) + ' coverage, ' + money(s.cap.headroom, 0) + ' of room for dividends</td></tr></table></div>' +
+      '<div class="panel"><h2>What to weigh</h2><ul>' +
+      '<li><b>Growth:</b> a new line grows the book and the share price rewards it, and it gets a launch push in its first three years.</li>' +
+      '<li><b>Diversification:</b> a different line of business lowers the capital charged per pound of premium across the whole firm.</li>' +
+      (exposed.length ? '<li><b>But shared weather:</b> it is hit by the same storms and floods as your ' + exposed.join(' and ') + ' book, so one bad winter hits both, and your catastrophe cover has to stretch further.</li>' : '') +
+      '<li><b>Risk:</b> it starts below full size, so costs bite at first, and the capital arrives before the profit.</li></ul>' +
+      (o.status === 'open' ? '<p><button class="btn btn-primary" data-act="launch">Launch ' + o.name + '</button></p><p class="muted small">Or ignore this: the window closes by itself and nothing else changes.</p>' : '') + '</div></div>';
   };
 
   views.reins = function (s) {
@@ -390,7 +416,7 @@
 
   views.help = function () {
     return '<div class="panel"><div class="eyebrow">Review</div><h1>How to play</h1>' +
-      '<p>You run <b>' + C.company.name + '</b>, a UK general insurer selling ' + KEYS.map((k) => C.products[k].name.toLowerCase()).join(' and ') + ' insurance, mostly through price-comparison websites. Each month the market moves, customers shop around, claims arrive, and your finances and capital update. Your goal is the best total shareholder return without breaching regulatory capital. You choose a fixed term (' + C.scoring.terms.join(' or ') + ' years) before you start, and a final scorecard grades the result.</p>' +
+      '<p>You run <b>' + C.company.name + '</b>, a UK general insurer selling ' + C.keys.filter((k) => C.dormant.indexOf(k) < 0).map((k) => C.products[k].name.toLowerCase()).join(' and ') + ' insurance, mostly through price-comparison websites. Each month the market moves, customers shop around, claims arrive, and your finances and capital update. Your goal is the best total shareholder return without breaching regulatory capital. You choose a fixed term (' + C.scoring.terms.join(' or ') + ' years) before you start, and a final scorecard grades the result.</p>' +
       '<h2>Each month</h2><ul><li><b>Price</b> against the market. Cheap wins customers but risks losses; dear loses them.</li><li><b>Claims</b> arrive, and are paid over months or years. Reserves are best estimates that can prove wrong.</li>' + (C.hasPerils ? '<li><b>Weather</b> hits property books (' + KEYS.filter((k) => C.products[k].perils.length).map((k) => C.products[k].name.toLowerCase()).join(', ') + '), mostly Oct to Mar.</li>' : '') + '<li><b>Reinsurance</b> is set once a year in the December renewal window.</li><li><b>Capital</b> is checked against a Solvency UK style requirement, and raising equity takes ' + C.equityRaise.delay + ' months.</li></ul>' +
       '<h2>Things worth knowing</h2><ul><li>The market runs in <b>cycles</b>: soft markets squeeze everyone, hard markets reward discipline.</li><li><b>Claims inflation</b> hits you before competitors reprice. Price ahead of it.</li><li>Cheap prices attract <b>adverse selection</b>, with worse risks on average.</li><li>The FCA bans <b>price walking</b>, so renewal prices equal new-business prices.</li><li>Reserves for recent months are estimates. Adverse development shows up in later months.</li><li>The PRA blocks dividends below ' + pct(C.solvency.amber, 0) + ' coverage and takes control if you stay below ' + pct(C.solvency.resolution, 0) + ' for two months.</li></ul>' +
       '<h2>Simplifications</h2><p class="muted">This is a learning prototype. Premiums are ex-IPT, tax is symmetrical, equity is rolled forward from profit with investments as the balancing item, and the SCR uses a cut-down standard formula. It is not an actuarial or regulatory model.</p>' +
@@ -398,11 +424,15 @@
   };
 
   /* ---------- rendering ---------- */
-  const NAV = [['OVERVIEW', [['overview', 'Insurer']]], ['OPERATE', KEYS.map((k) => [k, C.products[k].name]).concat([['claims', 'Claims & reserving'], ['reins', 'Reinsurance'], ['invest', 'Investments']])],
-    ['OVERSIGHT', [['finance', 'Finance & capital'], ['risk', 'Risk & regulatory']]], ['REVIEW', [['past', 'Past games'], ['help', 'Help'], ['board', 'Leaderboard']]]];
+  const navGroups = () => {
+    const ox = E.expansionOffer(app.s);
+    return [['OVERVIEW', [['overview', 'Insurer']]],
+      ['OPERATE', LK().map((k) => [k, C.products[k].name]).concat(ox && ox.status === 'open' ? [['expand', 'New line ●']] : []).concat([['claims', 'Claims & reserving'], ['reins', 'Reinsurance'], ['invest', 'Investments']])],
+      ['OVERSIGHT', [['finance', 'Finance & capital'], ['risk', 'Risk & regulatory']]], ['REVIEW', [['past', 'Past games'], ['help', 'Help'], ['board', 'Leaderboard']]]];
+  };
 
   function renderNav() {
-    $('#nav').innerHTML = NAV.map((g) => '<span class="grp">' + g[0] + '</span>' + g[1].map((n) => '<a href="#/' + n[0] + '" class="' + (app.view === n[0] ? 'on' : '') + '">' + n[1] + '</a>').join('')).join('');
+    $('#nav').innerHTML = navGroups().map((g) => '<span class="grp">' + g[0] + '</span>' + g[1].map((n) => '<a href="#/' + n[0] + '" class="' + (app.view === n[0] ? 'on' : '') + '">' + n[1] + '</a>').join('')).join('');
   }
   function renderRun() {
     const s = app.s, ty = termYears(s), yr = Math.min(s.date.y - C.start.year + 1, ty || 999), q = Math.floor(s.date.m / 3) + 1;
@@ -489,6 +519,12 @@
     if (t.dataset && t.dataset.term) {
       const y = parseInt(t.dataset.term, 10);
       if (app.s.t === 0 && C.scoring.terms.indexOf(y) >= 0) { app.s.term = y * 12; St.setTermPref(y); St.saveCurrent(app.s); renderAll(true); }
+    }
+    else if (t.dataset && t.dataset.act === 'launch') {
+      const r = E.launchLine(app.s);
+      app.status = r.message; St.saveCurrent(app.s);
+      if (r.ok) { const o = E.expansionOffer(app.s); location.hash = '#/' + o.product; }
+      renderAll(false);
     }
     else if (t.id === 'btn-run') run();
     else if (t.id === 'btn-pause') { stop('Paused.'); renderView(true); }

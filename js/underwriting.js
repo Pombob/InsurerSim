@@ -24,6 +24,8 @@
   };
   const isLive = (s, k) => !s.prod || !s.prod[k] || s.prod[k].live !== false;
 
+  /** New lines get a launch push in new business that fades over rampMonths. */
+  const launchPush = (s, P) => (P.launchedAt === undefined ? 1 : 1 + C.expansion.rampBoost * Math.max(0, 1 - (s.t - P.launchedAt) / C.expansion.rampMonths));
   const ratingVol = (s) => (s.rating ? C.rating.grades[s.rating.idx].vol : 1);
 
   NS.helpers = { leak, laeRate, costPP, perilScale, perilPP, cedeFor, isLive, ayOf: (acc) => C.start.year + Math.floor((acc + C.start.month) / 12) };
@@ -34,10 +36,10 @@
     init(s) {
       s.prod = {};
       KEYS.forEach((k) => {
-        const cfg = C.products[k];
+        const cfg = C.products[k], live = C.dormant.indexOf(k) < 0;
         s.prod[k] = {
-          policies: cfg.policies0, pf: cfg.price0,
-          upr: 0.5 * cfg.policies0 * cfg.price0 / 1e6,
+          live, policies: live ? cfg.policies0 : 0, pf: cfg.price0,
+          upr: live ? 0.5 * cfg.policies0 * cfg.price0 / 1e6 : 0,
           mix: 1, mixPrior: 1,
           retention: cfg.ret0,
         };
@@ -49,6 +51,10 @@
       KEYS.forEach((k) => {
         const cfg = C.products[k], P = s.prod[k], pol = s.policy[k], m = s.market;
         const Mk = m.price[k];
+        if (!P.live) { // a line that has not been launched: nothing written, nothing spent
+          ctx.u[k] = { price: Mk, market: Mk, rel: 1, ret: cfg.ret0, nb: 0, lapses: 0, written: 0, earned: 0, policies: 0, acq: 0, mkt: 0, oh: 0, levy: 0 };
+          return;
+        }
         const price = Mk * (1 + pol.priceVsMkt / 100);
         const rel = price / Mk;
         const app = C.appetite[pol.appetite];
@@ -62,7 +68,7 @@
 
         const nb0 = cfg.policies0 * (1 - cfg.ret0) / 12;
         const mktMult = 1 + C.marketing.maxLift * Math.tanh(C.marketing.slope * (pol.marketing - 1));
-        const nb = nb0 * Math.pow(1 / rel, cfg.elNB) * app.vol * mktMult * ratingVol(s) * (1 + 0.03 * R.normal(s.rng));
+        const nb = nb0 * Math.pow(1 / rel, cfg.elNB) * app.vol * mktMult * ratingVol(s) * launchPush(s, P) * (1 + 0.03 * R.normal(s.rng));
 
         P.policies = start - lapses + nb;
         P.retention = ret;
@@ -81,9 +87,10 @@
           price, market: Mk, rel, ret, nb, lapses, written, earned, policies: P.policies,
           acq: (nb * cfg.acqNew + retained * cfg.acqRen) / 1e6,
           mkt: cfg.mktBase * pol.marketing,
-          oh: (0.6 + 0.4 * P.policies / cfg.policies0) * cfg.policies0 * cfg.ohPerPolicy * m.costIdx / 12 / 1e6,
+          oh: ((cfg.ohFixed === undefined ? 0.6 : cfg.ohFixed) + (1 - (cfg.ohFixed === undefined ? 0.6 : cfg.ohFixed)) * P.policies / cfg.policies0) * cfg.policies0 * cfg.ohPerPolicy * m.costIdx / 12 / 1e6 + (P.setupLeft > 0 ? C.expansion.setupCost / 12 : 0),
           levy: cfg.levy * written,
         };
+        if (P.setupLeft > 0) P.setupLeft -= 1;
       });
     },
   };
