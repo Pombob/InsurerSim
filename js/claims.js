@@ -67,7 +67,7 @@
           cfg.perils.forEach((pk) => {
             const pe = C.perils[pk];
             if (R.next(r) < pe.prob[month]) {
-              const loss = expo * pe.meanPP * inf.idx * Math.exp(pe.sigma * R.normal(r) - 0.5 * pe.sigma * pe.sigma) / 1e6;
+              const loss = expo * pe.meanPP * inf.idx * Math.exp(pe.sigma * Math.min(R.normal(r), pe.zmax === undefined ? Infinity : pe.zmax) - 0.5 * pe.sigma * pe.sigma) / 1e6;
               const rc = NS.modules.reinsurance.recovery(s, loss);
               const nf = pe.nameFormat;
               const name = nf.prefix + nf.pool[Math.floor(R.next(r) * nf.pool.length)];

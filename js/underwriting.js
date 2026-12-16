@@ -6,8 +6,8 @@
   NS.modules = NS.modules || {};
 
   // Claims-handling spend h (1 = base). More spend cuts leakage with diminishing returns.
-  const leak = (h) => 1 - 0.06 * Math.tanh(2 * (h - 1));
-  const laeRate = (cfg, h) => cfg.lae * Math.pow(h, 0.8);
+  const leak = (h) => 1 - C.handling.leakMax * Math.tanh(C.handling.leakSlope * (h - 1));
+  const laeRate = (cfg, h) => cfg.lae * Math.pow(h, C.handling.laeExp);
   /** Expected indemnity cost per policy per year at inflation index idx and book mix quality. */
   const costPP = (cfg, idx, mix, h) => (cfg.attrFreq * cfg.attrSev + cfg.largeFreq * cfg.largeMean) * idx * mix * leak(h);
 
@@ -39,14 +39,14 @@
         const app = C.appetite[pol.appetite];
         const h = pol.handling;
 
-        const ret = R.clamp(cfg.ret0 - cfg.elRet * (rel - 1) + 0.05 * (h - 1), 0.40, 0.95);
+        const ret = R.clamp(cfg.ret0 - cfg.elRet * (rel - 1) + C.handling.retPerStep * (h - 1), 0.40, 0.95);
         const start = P.policies;
         const renewing = start / 12;
         const retained = renewing * ret;
         const lapses = renewing - retained;
 
         const nb0 = cfg.policies0 * (1 - cfg.ret0) / 12;
-        const mktMult = 1 + 0.25 * Math.tanh(1.5 * (pol.marketing - 1));
+        const mktMult = 1 + C.marketing.maxLift * Math.tanh(C.marketing.slope * (pol.marketing - 1));
         const nb = nb0 * Math.pow(1 / rel, cfg.elNB) * app.vol * mktMult * (1 + 0.03 * R.normal(s.rng));
 
         P.policies = start - lapses + nb;

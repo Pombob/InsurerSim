@@ -14,7 +14,7 @@
   NS.profiles.default = {
     label: 'Wrenfield Insurance (default)',
     description: 'Mid-sized UK motor and home insurer, sold mostly through price-comparison sites.',
-    version: 1,
+    version: 2,
     start: { year: 2027, month: 0 }, // Jan 2027
     company: { name: 'Wrenfield Insurance plc' },
 
@@ -57,23 +57,35 @@
     // Weather perils hitting the home book. meanPP = mean loss per policy per event (£).
     perils: {
       wind: {
-        label: 'Windstorm', meanPP: 14, sigma: 1.25, zq: 2.35,
+        label: 'Windstorm', meanPP: 14, sigma: 1.25, zq: 2.35, zmax: 2.95, // zmax caps severity at about a 1-in-1000 event
         prob: [0.09, 0.07, 0.06, 0.02, 0.01, 0.01, 0.01, 0.01, 0.03, 0.06, 0.08, 0.09],
         nameFormat: { prefix: 'Storm ', pool: ['Alder', 'Birch', 'Cedar', 'Dunnock', 'Elm', 'Fieldfare', 'Gorse', 'Hazel', 'Ivy', 'Juniper', 'Kestrel',
           'Linden', 'Maple', 'Nuthatch', 'Oak', 'Plover', 'Quince', 'Rowan', 'Sorrel', 'Thrush', 'Umber', 'Vervain', 'Willow', 'Yarrow', 'Zephyr'] },
       },
       flood: {
-        label: 'Flooding', meanPP: 22 * 0.65, sigma: 1.2, zq: 2.28, // 0.65 = benefit of Flood Re
+        label: 'Flooding', meanPP: 22 * 0.65, sigma: 1.2, zq: 2.28, zmax: 2.88, // 0.65 = benefit of Flood Re
         prob: [0.07, 0.05, 0.04, 0.02, 0.01, 0.01, 0.01, 0.01, 0.02, 0.05, 0.07, 0.08],
         nameFormat: { prefix: 'Flooding, ', pool: ['Severn Valley', 'Humber', 'Thames Valley', 'Cumbria', 'Somerset Levels', 'Yorkshire Dales', 'Lincolnshire', 'South Wales'] },
       },
     },
 
+    // Underwriting appetite: vol scales new-business volume, cost scales the claims cost of the book.
+    // v0.3: tight costs more volume for less benefit, broad is a fairer gamble (see docs/PLAYTEST-v0.2.md).
     appetite: {
-      tight: { label: 'Tight', vol: 0.85, cost: 0.95 },
+      tight: { label: 'Tight', vol: 0.80, cost: 0.975 },
       standard: { label: 'Standard', vol: 1.0, cost: 1.0 },
-      broad: { label: 'Broad', vol: 1.15, cost: 1.06 },
+      broad: { label: 'Broad', vol: 1.20, cost: 1.045 },
     },
+
+    // Claims handling spend h (1 = base). Leakage falls by leakMax * tanh(leakSlope * (h - 1)); handling expenses grow as h ^ laeExp;
+    // retention rises by retPerStep for each +1.00 of h.
+    handling: { leakMax: 0.055, leakSlope: 2, laeExp: 1.0, retPerStep: 0.05 },
+
+    // Marketing: new business is multiplied by 1 + maxLift * tanh(slope * (marketing - 1)).
+    marketing: { maxLift: 0.6, slope: 1.5 },
+
+    // Valuation: price-to-book also moves with 12-month policy growth: + growthWeight * clamp(growth, -growthClamp, +growthClamp).
+    valuation: { growthWeight: 1.5, growthClamp: 0.3 },
 
     reins: {
       qsCommission: 0.175,
@@ -85,9 +97,10 @@
     },
 
     invest: {
-      cautious: { label: 'Cautious (gilts & short credit)', spread: 0.004, vol: 0.012, riskCharge: 0.06 },
-      balanced: { label: 'Balanced (credit-heavy)', spread: 0.014, vol: 0.05, riskCharge: 0.14 },
-      growth: { label: 'Growth (credit + equities)', spread: 0.026, vol: 0.10, riskCharge: 0.24 },
+      // vol = annual month-to-month noise in returns. crash / crashProb = size and monthly chance of a sharp sell-off (a fall of `crash` in the portfolio).
+      cautious: { label: 'Cautious (gilts & short credit)', spread: 0.004, vol: 0.0072, riskCharge: 0.06, crash: 0, crashProb: 0 },
+      balanced: { label: 'Balanced (credit-heavy)', spread: 0.014, vol: 0.03, riskCharge: 0.14, crash: 0.08, crashProb: 0.012 },
+      growth: { label: 'Growth (credit + equities)', spread: 0.026, vol: 0.06, riskCharge: 0.24, crash: 0.16, crashProb: 0.012 },
     },
 
     solvency: {

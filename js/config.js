@@ -88,6 +88,14 @@
       p.perils.forEach((pk) => { if (!cfg.perils || !cfg.perils[pk]) throw new Error('Product "' + k + '" uses unknown peril "' + pk + '".'); });
       p.pattern = buildPattern(p.payout.head, p.payout.len, p.payout.residual);
     });
+    const sections = { handling: ['leakMax', 'leakSlope', 'laeExp', 'retPerStep'], marketing: ['maxLift', 'slope'], valuation: ['growthWeight', 'growthClamp'] };
+    Object.keys(sections).forEach((sec) => {
+      if (!cfg[sec]) throw new Error('Profile "' + name + '" is missing the "' + sec + '" section (copy it from default.js).');
+      sections[sec].forEach((f) => { if (typeof cfg[sec][f] !== 'number') throw new Error('Profile "' + name + '": ' + sec + '.' + f + ' must be a number.'); });
+    });
+    Object.keys(cfg.invest).forEach((k) => {
+      ['spread', 'vol', 'riskCharge', 'crash', 'crashProb'].forEach((f) => { if (typeof cfg.invest[k][f] !== 'number') throw new Error('Profile "' + name + '": invest.' + k + '.' + f + ' must be a number.'); });
+    });
     cfg.openingGWP = cfg.keys.reduce((a, k) => a + cfg.products[k].policies0 * cfg.products[k].price0, 0) / 1e6;
     cfg.hasPerils = cfg.keys.some((k) => cfg.products[k].perils.length > 0);
     return cfg;

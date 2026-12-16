@@ -89,7 +89,14 @@
       // Trailing 24-month return on equity; early on, missing months are padded with a typical 9% so one month cannot swing the price.
       const padMonths = 24 - f.profitQ.length;
       const roe = (f.profitQ.reduce((a, b) => a + b, 0) + padMonths * f.equity * 0.09 / 12) / 24 * 12 / f.equity;
-      const pb = R.clamp(1 + 2 * (roe - C.coe), 0.7, 1.6);
+      // Franchise value: a growing book is worth more than a shrinking one, all else equal.
+      let gterm = 0;
+      if (s.history.length >= 12) {
+        const pol = (h) => KEYS.reduce((a, k) => a + h.policies[k], 0);
+        const g = pol(s.history[s.history.length - 1]) / pol(s.history[s.history.length - 12]) - 1;
+        gterm = C.valuation.growthWeight * R.clamp(g, -C.valuation.growthClamp, C.valuation.growthClamp);
+      }
+      const pb = R.clamp(1 + 2 * (roe - C.coe) + gterm, 0.7, 1.6);
       const cov = s.cap ? s.cap.cov : 1.7;
       const solvPen = R.clamp(0.7 + (cov - 1.0), 0.5, 1);
       const target = pb * solvPen * f.equity / f.shares;

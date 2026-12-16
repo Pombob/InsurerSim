@@ -12,8 +12,8 @@
       const assets = Math.max(0, s.fin.investments);
       let ret = (s.market.bankRate + st.spread) / 12 + (st.vol / Math.sqrt(12)) * R.normal(s.rng);
       let stress = false;
-      if (st.vol > 0.03 && R.next(s.rng) < 0.012) {
-        ret -= 0.08 * (st.vol / 0.10);
+      if (st.crashProb > 0 && R.next(s.rng) < st.crashProb) {
+        ret -= st.crash;
         stress = true;
         ctx.notes.push('Markets sold off sharply; your investment portfolio fell in value.');
       }

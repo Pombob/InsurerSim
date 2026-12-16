@@ -162,7 +162,7 @@
       '<div class="grid g2"><div class="panel"><div class="eyebrow">Operate</div><h2>' + cfg.name + ' decisions</h2>' +
       slider(k + '.priceVsMkt', 'Price vs market average', -15, 15, 0.5, 'sign', 'Applies to new and renewing customers alike. Price-walking is banned, so renewals cannot be charged more than new customers.') +
       select(k + '.appetite', 'Underwriting appetite', [['tight', 'Tight: fewer, better risks'], ['standard', 'Standard'], ['broad', 'Broad: more volume, worse risks']], 'Broad appetite adds volume but also claims cost.') +
-      slider(k + '.marketing', 'Marketing & PCW investment', 0.5, 2, 0.1, 'x', '1.00× is £' + f1(cfg.mktBase, 1) + 'm a month. Returns diminish.') +
+      slider(k + '.marketing', 'Marketing & PCW investment', 0.5, 2, 0.1, 'x', '1.00× is £' + f1(cfg.mktBase, 1) + 'm a month. Returns diminish, and extra volume only pays if your prices are adequate.') +
       slider(k + '.handling', 'Claims handling investment', 0.7, 1.4, 0.05, 'x', 'Better handling cuts leakage and improves retention and complaints, at a cost. Under-investing raises FCA risk.') +
       '</div><div class="panel"><div class="eyebrow">Position</div><h2>' + cfg.name + ' market position</h2><table>' +
       '<tr><td>Your average price</td><td>£' + f1(price, 0) + '</td></tr>' +
@@ -234,7 +234,7 @@
     return '<div class="panel"><div class="eyebrow">Operate</div><h1>Investments</h1>' +
       '<p class="muted">Your float (premiums held until claims are paid, plus shareholders’ capital) is invested. Riskier portfolios earn more on average, swing more, and need more regulatory capital.</p></div>' +
       '<div class="grid g2"><div class="panel"><h2>Strategy</h2>' +
-      select('invest', 'Portfolio', Object.keys(C.invest).map((k) => [k, C.invest[k].label]), 'Expected yield ' + pct(s.market.bankRate + st.spread, 1) + ' a year, annual volatility about ' + pct(st.vol, 0) + ', with a small chance of a sharp sell-off in riskier portfolios.') +
+      select('invest', 'Portfolio', Object.keys(C.invest).map((k) => [k, C.invest[k].label]), 'Expected yield ' + pct(s.market.bankRate + st.spread, 1) + ' a year, typical swing about ' + pct(st.vol, 1) + ' a year' + (st.crashProb > 0 ? ', plus about a ' + pct(1 - Math.pow(1 - st.crashProb, 12), 0) + ' chance each year of a sharp sell-off costing around ' + pct(st.crash, 0) + ' of the portfolio.' : ', with no sell-off risk.')) +
       '<table><tr><td>Solvency capital charge on assets</td><td>' + pct(st.riskCharge, 0) + ' (' + money(Math.max(0, f.investments) * st.riskCharge) + ')</td></tr></table></div>' +
       '<div class="panel"><h2>Portfolio</h2><table><tr><td>Invested assets</td><td>' + money(f.investments) + '</td></tr>' +
       '<tr><td>Bank Rate</td><td>' + pct(s.market.bankRate, 2) + '</td></tr>' +
