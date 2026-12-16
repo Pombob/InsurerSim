@@ -97,7 +97,7 @@
     cfg.keys.forEach((k) => (cfg.products[k].cededPerils || []).forEach((pk) => {
       if (cfg.products[k].perils.indexOf(pk) < 0 || !cfg.perils[pk].scheme) throw new Error('Product "' + k + '": cededPerils "' + pk + '" must be one of its perils and have a scheme.');
     }));
-    const sections = { correlation: ['inflation'], catHardening: ['slope', 'cap'], handling: ['leakMax', 'leakSlope', 'laeExp', 'retPerStep'], marketing: ['maxLift', 'slope'], valuation: ['growthWeight', 'growthClamp', 'volWeight', 'volRef'], pra: ['divFloor', 'divStress'],
+    const sections = { correlation: ['inflation'], catHardening: ['slope', 'cap'], handling: ['leakMax', 'leakSlope', 'laeExp', 'retPerStep'], marketing: ['maxLift', 'slope'], valuation: ['growthWeight', 'growthClamp', 'volWeight', 'volRef'], pra: ['divFloor', 'divStress'], reserving: ['rangeZ'],
       rating: ['startScore', 'smooth', 'margin', 'covWeight', 'covLow', 'covHigh', 'volGood', 'volBad', 'volAssumed'],
       fca: ['startScore', 'decay', 'fairValueFloor', 'fairValueWeight', 'handlingFloor', 'handlingWeight', 'reviewScore', 'reviewCostPM', 'enforceScore', 'enforceProb', 'scoreAfterFine', 'fineMin', 'fineRange', 'redressMin', 'redressRange', 'incidentProb', 'incidentMin', 'incidentRange'],
       equityRaise: ['cost', 'delay', 'baseDiscount', 'discountSlope', 'discountRefCov', 'maxDiscount', 'cooldown'] };

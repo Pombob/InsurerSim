@@ -117,6 +117,9 @@
       growth: { label: 'Growth (credit + equities)', spread: 0.026, vol: 0.06, riskCharge: 0.24, crash: 0.09, crashProb: 0.012 },
     },
 
+    // Reserving: the actuaries' range around their chain-ladder estimate is +/- rangeZ standard deviations (1.6 gives a range that held the true cost about 80% of the time in testing).
+    reserving: { rangeZ: 1.6 },
+
     // Financial-strength rating (best grade first). Score (0-100) moves toward a target built from solvency coverage (covLow..covHigh) and earnings volatility
     // (volGood..volBad), weighted covWeight / 1 - covWeight. `vol` multiplies new business, `rol` multiplies reinsurance prices. A grade changes only `margin` points past its boundary.
     rating: {

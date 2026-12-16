@@ -26,7 +26,7 @@
 
   const ratingVol = (s) => (s.rating ? C.rating.grades[s.rating.idx].vol : 1);
 
-  NS.helpers = { leak, laeRate, costPP, perilScale, perilPP, cedeFor, isLive };
+  NS.helpers = { leak, laeRate, costPP, perilScale, perilPP, cedeFor, isLive, ayOf: (acc) => C.start.year + Math.floor((acc + C.start.month) / 12) };
 
   NS.modules.underwriting = {
     id: 'underwriting',

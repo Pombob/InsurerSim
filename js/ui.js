@@ -209,6 +209,19 @@
   }
   KEYS.forEach((k) => { views[k] = (s) => product(s, k); });
 
+  function reservePanel(s, k) {
+    const v = NS.modules.claims.reserveView(s, k), cols = Math.max.apply(null, v.rows.map((r) => r.cum.length).concat([1]));
+    const rows = v.rows.filter((r) => r.cum.length > 0 || r.cur > 0).slice(-6);
+    const pos = { below: ['red', 'Below the range: expect strengthening'], inside: ['ok', 'Inside the range'], above: ['watch', 'Above the range: prudent, releases likely'] }[v.position];
+    return '<h3>' + C.products[k].name + '</h3>' +
+      '<div class="grid g3"><div><div class="muted small">Booked unpaid, finished years</div><div class="big">' + money(v.booked, 0) + '</div></div>' +
+      '<div><div class="muted small">Actuaries’ central estimate</div><div class="big">' + money(v.central, 0) + '</div><div class="muted small">Range ' + money(v.low, 0) + ' to ' + money(v.high, 0) + '</div></div>' +
+      '<div><div class="muted small">Your position</div><div><span class="pill ' + pos[0] + '">' + pos[1] + '</span></div><div class="muted small">' + signed((v.booked / Math.max(1, v.central) - 1) * 100) + '% against central</div></div></div>' +
+      '<div class="table-wrap"><table><tr><th>Accident year</th>' + Array.from({ length: cols }, (_, j) => '<th>End yr ' + (j + 1) + '</th>').join('') + '<th>Paid to date</th><th>Est. ultimate</th><th>Booked unpaid</th></tr>' +
+      rows.map((r) => '<tr><td>' + r.ay + (r.complete ? '' : ' (in progress)') + '</td>' + Array.from({ length: cols }, (_, j) => '<td>' + (r.cum[j] !== undefined ? f1(r.cum[j], 0) : '') + '</td>').join('') +
+        '<td>' + f1(r.cur, 0) + '</td><td>' + (r.ult === null ? '—' : f1(r.ult, 0)) + '</td><td>' + f1(r.booked, 0) + '</td></tr>').join('') + '</table></div>';
+  }
+
   views.claims = function (s) {
     const L = s.last, rows = s.history, ttm = rows.slice(-12), at = agg(ttm);
     const evs = [];
@@ -227,6 +240,9 @@
       '<tr><td>Claims paid</td><td>' + (ttm.length ? money(at.paid) : '—') + '</td></tr>' +
       '<tr><td>Net prior-period movement</td><td>' + (ttm.length ? signed(at.dev) + 'm' : '—') + '</td></tr></table>' +
       spark(rows.slice(-24).map((r) => r.devPrior), 'Prior-period reserve movement (monthly)') + '</div></div>' +
+      '<div class="panel"><h2>Reserve triangles &amp; the actuaries’ range</h2>' +
+      '<p class="muted small">Each row is an accident year; each column is how much of it had been paid by the end of each year after. The actuaries project the finished years to their final cost (chain ladder) and give a range, so you can judge whether your booked reserves look thin, fair or generous. The central estimate carries an error of its own, so treat the range as a guide, not the truth.</p>' +
+      KEYS.filter((k) => s.tri && s.tri[k]).map((k) => reservePanel(s, k)).join('') + '</div>' +
       '<div class="panel"><h2>Weather &amp; catastrophe events</h2>' + (evs.length
         ? '<div class="table-wrap"><table><tr><th>When</th><th>Event</th><th>Lines hit</th><th>Gross loss</th><th>Reinsurance recovery</th><th>Net to you</th></tr>' + evs.map((x) => '<tr><td>' + x.label + '</td><td>' + x.e.name + '</td><td>' + Object.keys(x.e.lines || {}).filter((k) => x.e.lines[k] > 0).map((k) => C.products[k].name + ' ' + money(x.e.lines[k])).join(', ') + '</td><td>' + money(x.e.gross) + '</td><td>' + money(x.e.rec) + '</td><td>' + money(x.e.net) + '</td></tr>').join('') + '</table></div>'
         : '<p class="muted">' + (C.hasPerils ? 'No storms, floods or other catastrophe events yet. Winter is the dangerous season for property books.' : 'This profile has no catastrophe perils.') + '</p>') + '</div>';

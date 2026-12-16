@@ -19,11 +19,92 @@
     return expo * t * idx / 1e6;
   }
 
+
+  /* ---------- reserve triangle and actuarial range ----------
+   * s.tri[k] = [ { ay, cum: [paid to the end of each development year], cur: paid so far, err: actuary's estimation error } ], one row per accident year.
+   * The "actuaries" estimate each completed accident year's ultimate cost by chain ladder on the paid triangle, using development factors from the
+   * triangle where there is data and the expected payout pattern where there is not. Their estimate carries an error that shrinks as years develop,
+   * and the range around it is wide enough to cover the truth about 80% of the time. */
+  const ayOf = (acc) => C.start.year + Math.floor((acc + C.start.month) / 12);
+  const avgC = (cfg, j) => { // share of an accident year's ultimate paid by the end of development year j (accident months weighted by their seasonal claims)
+    const pat = cfg.pattern;
+    let a = 0, w = 0;
+    for (let m = 0; m < 12; m++) { a += cfg.season[m] * pat[Math.min(12 * j + (11 - m), pat.length - 1)]; w += cfg.season[m]; }
+    return a / w;
+  };
+  const sdFrac = (cfg, j) => cfg.sigmaRes * (1 - avgC(cfg, j)); // estimation error as a share of ultimate
+
+  function addRow(s, k, ay) {
+    const row = { ay, cum: [], cur: 0, err: 0 };
+    s.tri[k].push(row);
+    return row;
+  }
+  function rowFor(s, k, ay) { return s.tri[k].find((r) => r.ay === ay) || addRow(s, k, ay); }
+
+  function seedTriangle(s, k) {
+    const cfg = C.products[k], pat = cfg.pattern, len = pat.length, y0 = C.start.year;
+    s.tri[k] = [];
+    const first = y0 - Math.floor((len - 1) / 12);
+    for (let ay = first; ay < y0; ay++) {
+      const row = addRow(s, k, ay);
+      for (let Y = ay; Y < y0; Y++) {
+        let cum = 0;
+        s.cohorts[k].forEach((co) => {
+          if (ayOf(co.acc) !== ay) return;
+          const m = (((co.acc + C.start.month) % 12) + 12) % 12;
+          cum += (co.trueCore + co.trueCat) * pat[Math.min(12 * (Y - ay) + (11 - m), len - 1)];
+        });
+        row.cum.push(cum);
+      }
+      s.cohorts[k].forEach((co) => { if (ayOf(co.acc) === ay) row.cur += co.paid; });
+      row.err = R.normal(s.rng) * sdFrac(cfg, row.cum.length - 1);
+    }
+    addRow(s, k, y0);
+  }
+
+  /** Development factors: from the triangle where it has data (credibility grows with the number of years observed), else the expected pattern. */
+  function factors(s, k) {
+    const cfg = C.products[k], pat = cfg.pattern, J = Math.ceil(pat.length / 12) + 1, rows = s.tri[k], out = [];
+    for (let j = 0; j < J; j++) {
+      const prior = avgC(cfg, j + 1) / avgC(cfg, j);
+      let a = 0, b = 0, n = 0;
+      rows.forEach((r) => { if (r.cum.length > j + 1) { a += r.cum[j + 1]; b += r.cum[j]; n++; } });
+      const z = Math.min(1, n / 3);
+      out.push({ j, prior, obs: n ? a / b : null, n, f: n ? z * (a / b) + (1 - z) * prior : prior });
+    }
+    return out;
+  }
+
+  /** Booked reserves against the actuarial central estimate and range, for accident years that have finished. */
+  function reserveView(s, k) {
+    const cfg = C.products[k], rows = s.tri[k], fs = factors(s, k), z = C.reserving.rangeZ;
+    let central = 0, varSum = 0, booked = 0, bookedNow = 0;
+    const out = rows.map((r) => {
+      const d = r.cum.length - 1;
+      let ult = null, res = 0;
+      if (d >= 0) {
+        let cdf = 1;
+        for (let j = d; j < fs.length; j++) cdf *= fs[j].f;
+        ult = r.cum[d] * cdf * (1 + r.err);
+        res = Math.max(0, ult - r.cur);
+        central += res; varSum += Math.pow(sdFrac(cfg, d) * ult, 2);
+      }
+      let bk = 0;
+      s.cohorts[k].forEach((co) => { if (ayOf(co.acc) === r.ay) bk += co.booked - co.paid; });
+      if (d >= 0) booked += bk; else bookedNow += bk;
+      return { ay: r.ay, cum: r.cum, cur: r.cur, ult, reserve: res, booked: bk, complete: d >= 0 };
+    });
+    const sd = Math.sqrt(varSum);
+    return { rows: out, factors: fs, central, low: Math.max(0, central - z * sd), high: central + z * sd, booked, bookedCurrent: bookedNow,
+      position: booked < central - z * sd ? 'below' : booked > central + z * sd ? 'above' : 'inside' };
+  }
+
   NS.modules.claims = {
+    reserveView,
     id: 'claims',
 
     init(s) {
-      s.cohorts = {};
+      s.cohorts = {}; s.tri = {};
       KEYS.forEach((k) => {
         s.cohorts[k] = [];
         const cfg = C.products[k], len = cfg.pattern.length;
@@ -40,6 +121,7 @@
             qs: C.reins.qs0, catRec: 0,
           });
         }
+        seedTriangle(s, k);
       });
     },
 
@@ -101,7 +183,7 @@
           const c = pat[Math.min(co.age, len - 1)];
           const U = co.trueCore + co.trueCat;
           const paidCum = U * c;
-          paid += paidCum - co.paid; co.paid = paidCum;
+          paid += paidCum - co.paid; rowFor(s, k, ayOf(co.acc)).cur += paidCum - co.paid; co.paid = paidCum;
           const est = co.priorCore + c * (co.trueCore - co.priorCore) + co.trueCat;
           const booked = est * (1 + pru * (1 - c));
           const d = booked - co.booked; co.booked = booked;
@@ -113,6 +195,16 @@
           if (c < 1) keep.push(co);
         });
         s.cohorts[k] = keep;
+        if (month === 11) { // year end: every accident year that has started adds a development year, and the actuaries refresh their estimate
+          const y = s.date.y;
+          rowFor(s, k, y);
+          const J = Math.ceil(cfg.pattern.length / 12) + 1;
+          s.tri[k] = s.tri[k].filter((r) => r.ay >= y - J);
+          s.tri[k].forEach((r) => {
+            if (r.ay + r.cum.length === y && r.cum.length <= J) { r.cum.push(r.cur); r.err = R.normal(s.rng) * sdFrac(cfg, r.cum.length - 1); }
+          });
+          rowFor(s, k, y + 1);
+        }
 
         const lae = inc * Hh.laeRate(cfg, h);
         ctx.cl[k] = { inc, incNew, incDev: inc - incNew, paid, res, cInc, cRes, lae, catGross, catRec };
