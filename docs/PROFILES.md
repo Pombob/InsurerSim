@@ -31,13 +31,20 @@ Merge rules: objects merge, arrays are replaced whole, `null` deletes.
 | `products.<key>` | volumes and price (`policies0`, `price0`, `ret0`), price sensitivity (`elNB`, `elRet`), claims (`attrFreq`, `attrSev`, `largeFreq`, `largeMean`, `largeSigma`, `aggNoise`, `lae`), inflation (`inflMean`, `inflVol`), costs (`acqNew`, `acqRen`, `mktBase`, `ohPerPolicy`, `levy`), capital (`sigmaPrem`, `sigmaRes`), `season` (12 monthly factors), `payout` (how claims are paid over time), `perils` (list of peril ids) |
 | `productOrder` | order of products in menus (optional) |
 | `perils` | weather and catastrophe perils: `meanPP`, `sigma`, `zq`, monthly `prob`, naming |
-| `appetite`, `reins`, `invest` | underwriting appetite options (`vol`, `cost` multipliers), reinsurance options and pricing, investment strategies (`spread`, `vol`, `riskCharge`, plus `crash` and `crashProb`: the size and monthly chance of a market crash, 0 for none) |
+| `appetite`, `reins`, `invest` | underwriting appetite options (`vol`, `cost` multipliers), reinsurance options and pricing (a `limOptions` entry of 0 means no catastrophe cover), investment strategies (`spread`, `vol`, `riskCharge`, plus `crash` and `crashProb`: the size and monthly chance of a market crash, 0 for none) |
 | `handling` | claims-handling lever: `leakMax`, `leakSlope` (claims leakage when under-spending), `laeExp` (extra loss-adjustment cost), `retPerStep` (retention gain) |
 | `marketing` | `maxLift`, `slope`: diminishing returns on marketing spend |
 | `valuation` | `growthWeight`, `growthClamp`: how much 12-month policy growth lifts the price-to-book ratio |
 | `equityRaise` | `cost`, `delay` (months before cash arrives), `baseDiscount`, `discountSlope`, `discountRefCov`, `maxDiscount`, `cooldown` (months) |
 | `fca` | conduct score: `startScore`, `decay`, `fairValueFloor` and `fairValueWeight` (thin loss ratio), `handlingFloor` and `handlingWeight` (under-spent handling), `reviewScore` and `reviewCostPM`, `enforceScore` and `enforceProb`, `scoreAfterFine`, fine and redress sizes, operational incident chance and size |
 | `solvency`, `scoring` | PRA thresholds; game-over rule; `scoring.terms` (game lengths offered, years), `defaultTerm`, `grades` (annualised return thresholds, highest first), `belowGrade` |
+| `rating` | financial-strength rating: `startScore`, `smooth`, `margin`, `covWeight`, `covLow`/`covHigh`, `volGood`/`volBad`, `volAssumed`, and `grades` (best first: `label`, `min` score, `vol` multiplier on new business, `rol` multiplier on reinsurance prices) |
+| `pra` | dividend assessment: `divFloor`, `divStress` (own funds after a dividend must stay above `(divFloor + divStress)` x SCR) |
+| `reserving` | `rangeZ`: width of the actuarial range in standard deviations |
+| `correlation`, `catHardening` | `correlation.inflation` = share of each line's inflation shock that is common to all lines; `catHardening.slope` and `cap` = how far a weather loss firms up that line's market price |
+| `expansion` | a line the player may launch once: `product` (a key under `products`, dormant until launched), `fromMonth`, `toMonth`, `startShare`, `setupCost`, `rampMonths`, `rampBoost`, `headline`, `blurb`. Remove with `expansion: null` (and remove the product too) |
+| product `perilScale`, `cededPerils`, `ohFixed` | per-line scale on each peril's loss per policy; perils that an industry scheme (Flood Re) can take; share of overhead that does not shrink with volume (default 0.6) |
+| peril `scheme` | industry scheme such as Flood Re: `label`, `levels` (list of `{ label, cede }`), `default` (index of the standard level, already in market prices), `load` (premium over expected loss moved) |
 | peril `zmax` | caps the severity draw (in standard deviations) so one catastrophe cannot dominate |
 
 `version` is the profile's data version. Raise it when a change would make old saves invalid; saves with a different version are discarded.
@@ -59,4 +66,5 @@ Everything in `js/profiles/` is shipped to the browser. On a public GitHub Pages
 ## Current limits
 - Every insurer buys the same kinds of reinsurance (quota share and catastrophe excess of loss); line-specific excess of loss for motor large losses is not modelled yet.
 - Channels (direct, broker, price-comparison) are one blended acquisition cost per line.
-- Shared perils across several products are drawn independently per product.
+- Investment shocks are not linked to the underwriting cycle.
+- The reserve triangle is paid, annual and gross only.

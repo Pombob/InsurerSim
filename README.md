@@ -2,7 +2,7 @@
 
 A browser simulation of running a UK general insurer (motor and home). You set prices against the price-comparison sites, manage claims handling and reserving, buy reinsurance, choose an investment strategy and keep enough capital for the PRA and FCA. Each month the market moves, claims arrive and the numbers update.
 
-A game lasts a fixed 5 or 10 years (chosen at the start) and ends with a scorecard graded on annualised total shareholder return. Raising capital takes three months and costs a discount, so plan ahead.
+A game lasts a fixed 5 or 10 years (chosen at the start) and ends with a scorecard graded on annualised total shareholder return. Raising capital takes three months and costs a discount, so plan ahead. Reinsurance terms (including how much flood risk you cede to Flood Re) are chosen each December, and in January of year 3 you can expand into a new line.
 
 It is a static site: no build step, no server, no dependencies. Saves live in the browser (`localStorage`).
 
@@ -34,7 +34,8 @@ The engine is separate from the screens, and each part of the insurer is its own
 | `js/investments.js` | Portfolio returns |
 | `js/regulation.js` | FCA conduct risk, Consumer Duty fair value, operational incidents |
 | `js/finance.js` | P&L, tax, dividends, balance sheet, share price |
-| `js/capital.js` | Simplified Solvency UK SCR and PRA status |
+| `js/capital.js` | Simplified Solvency UK SCR, PRA status and the dividend assessment |
+| `js/rating.js` | Financial-strength rating (affects new business and reinsurance prices) |
 | `js/engine.js` | Runs the modules in order each month |
 | `js/store.js`, `js/ui.js` | Saving, and all screens |
 

@@ -24,41 +24,53 @@
 15. **Fixed game length: 5 or 10 years**, chosen at the start (default 5). The game ends with a scorecard and a grade on annualised shareholder return. The leaderboard is per term. Test tools use term 0 (open-ended).
 16. **Calibration target changed (player decision):** a player who changes nothing should earn about **+30% over 10 years**, down from about +50%, to punish passive play. Achieved by setting market prices about 1.5% closer to cost (motor 560 to 552, home 330 to 325) and sizing the investment crash. Profile `version` is now 2, so old saves are discarded.
 
-## Calibration at v0.3 (300 seeds, no human reaction, `node tests/sweep.js --seeds=300 --months=120`)
+17. **v0.4: reinsurance window is never skipped.** A run that would carry on through December stops with December still to play (`Engine.runMonths`). Terms chosen then start on 1 January.
+18. **v0.4: correlations.** One weather event per peril per month hits every line that lists it (home, SME property and now lightly motor), and the catastrophe cover applies to the whole event, not line by line. A share of each line's claims-inflation shock is common to the market (`correlation.inflation`). A big weather loss on a line firms up competitor prices for a few months (`catHardening`). The catastrophe capital requirement sums each peril across lines before combining perils. Not done: investment shocks linked to the cycle (you chose not to).
+19. **v0.4: underwriting is the bigger swing factor.** Target: sd of annual underwriting result about 1.25x the sd of annual investment income on default settings. Reached by calming the balanced portfolio (`vol` 0.03 to 0.024) and raising claims-inflation volatility. `node tests/volatility.js` measures it (now about 1.2).
+20. **v0.4: Flood Re ceding level.** Five levels, chosen in the reinsurance window, fixed for the year (`perils.flood.scheme`, product `cededPerils`). Ceding more shrinks flood losses on eligible home policies and the capital they need, but costs premium at (1 + load) times the expected loss moved; ceding less does the opposite. The standard level is already in the market price, so it adds nothing. Flood Re is a small lever: the flood tail is small next to wind.
+21. **v0.4: reinsurance is rewarded through rating and valuation.** A financial-strength rating (`js/rating.js`, A+ to BBB) is set from solvency coverage and earnings volatility. A weak rating cuts new business and raises reinsurance prices. Separately the price-to-book falls when 24-month earnings are lumpy (`valuation.volWeight`). Reinsurance smooths results, so it protects both. A cat limit of 0 (no catastrophe cover) is now allowed.
+22. **v0.4: PRA dividend assessment.** At each quarter end the dividend is capped at own funds above (`pra.divFloor` + `pra.divStress`) x SCR, so coverage stays above 145% after a bad year. Cuts are explained in the event log. The Risk screen shows the room. You rejected a scrutiny score and a payout-ratio cap for now.
+23. **v0.4: reserve triangles and an actuarial range.** Paid triangle per line by accident year, chain-ladder estimate for finished years with the expected pattern filling gaps, and a range (`reserving.rangeZ`) tested to contain the true cost about 80% of the time. The estimate has its own error so it is a guide, not an oracle.
+24. **v0.4: year-3 expansion into SME commercial property.** A dormant product in the profile (`expansion`, `products.sme`) is offered from January of year 3 for 12 months, marked "On your desk". You can launch it once: it starts at 30% of full volume with a launch push, set-up cost £10m, shares wind and flood with home, and adds capital before profit. Over 10 years launching adds about 9 points of return with about twice the game-over rate; over 5 years it is roughly neutral.
+25. **v0.4: recalibration.** Do-nothing play kept at about +30% over 10 years (market prices: motor 548, home 323). Weather severity widened (sigma wind 1.38, flood 1.33) so that going without reinsurance ends about a quarter of games, as you asked (25-30%). Volume growth in the share price now counts volume at constant prices, so a new, larger-ticket line counts for what it is.
+
+## Calibration at v0.4 (400 seeds, no human reaction, `node tests/sweep.js --seeds=400 --months=120`)
 
 | Scenario | 10-year total return | Game overs |
 |---|---|---|
-| default (do-nothing) | 33% | 13/300 |
-| price +5% vs market | 33% | 0/300 |
-| price +10% vs market | 12% | 89/300 |
-| price -5% vs market | -35% | 253/300 |
-| tight appetite | 43% | 1/300 |
-| broad appetite | -1% | 93/300 |
-| claims handling 1.3x | 54% | 10/300 |
-| claims handling 0.8x | 1% | 45/300 |
-| no reinsurance | 37% | 33/300 |
-| heavy reinsurance | 17% | 8/300 |
-| cautious / growth investments | 32% / 33% | 2 / 80 of 300 |
-| dividend £15m / £30m a quarter | 15% / 8% | 180 / 221 of 300 |
+| default (do-nothing) | 29% | 19/400 |
+| price +5% vs market | 38% | 0/400 |
+| price +10% vs market | 16% | 78/400 |
+| price -5% vs market | -45% | 360/400 |
+| tight appetite | 43% | 2/400 |
+| broad appetite | -11% | 135/400 |
+| claims handling 1.3x | 44% | 26/400 |
+| claims handling 0.8x | -9% | 66/400 |
+| no reinsurance (no quota share, no cat cover) | 21% | 100/400 (25%) |
+| no cat cover, keep quota share | 31% | 50/400 |
+| cat cover only, no quota share | 35% | 42/400 |
+| heavy reinsurance | 25% | 3/400 |
+| Flood Re: cede much less / much more | 35% / 29% | 18 / 21 of 400 |
+| cautious / growth investments | 33% / 25% | 14 / 65 of 400 |
+| dividend £15m / £30m a quarter | 15% / 16% | 96 / 102 of 400 |
 
-Five-year do-nothing return is about 7%. Ten bot styles (250 seeds, 10 years, with rescue raises): sensible styles 14% to 47%, reckless styles (Gary, Randy) at or below zero. Spread of sensible styles narrowed from about 60 points (v0.2) to about 35.
-
-Luck matters: total return has a standard deviation of about 70 points across seeds, so one game says little about skill and differences under about 10 points between strategies are noise at 250 seeds.
+Five-year do-nothing return is about 4%. Ten bot styles (250 seeds, 10 years): sensible styles -3 to 42, reckless styles (Gary, Randy) negative. Random search over 500 static strategies found no dominant lever; no cat cover looks slightly better on average over a decade but fails far more often.
 
 ## Open questions and tuning ideas
 
-- **Still the best two levers:** tight appetite and claims handling 1.3x beat default by 10 to 20 points with almost no game overs. Acceptable for now (they trade away volume and cost money) but watch them.
+- **Still the best levers:** tight appetite (+14 points) and claims handling 1.3x (+15) beat default with few game overs. Acceptable (they trade volume and cost) but watch them.
+- **Cat cover is slightly negative in expected value** over a decade (about -2 points) and the quota share costs about 6. You pay for safety and rating. If it feels too punishing, give the rating more weight or shave the cat XL rate.
+- **Flood Re is a small lever.** Ceding much less gains a few points with little extra game-over risk. Could give flood a heavier tail, or make eligibility depend on the book's flood-prone share.
 - **Pricing indicator is a perfect oracle.** The market-price signal tells the player exactly where to price. Add noise or a lag, or make it an analytics purchase.
-- **Reinsurance** is roughly neutral up to a 30% quota share; cat XL is generous. Should rating pressure or volatility reward it?
 - **Do-nothing flat volumes:** the profile `growth` parameter is unused, so a passive book never grows or shrinks with the market.
-- **Luck vs skill:** investment returns are as volatile as underwriting. Is that the game we want? Consider interest-rate scenarios the player can see coming.
-- **Dividend lever** is easy to abuse early; consider a payout-ratio view and a PRA dividend assessment.
-- **Reserving:** add a visible reserve triangle and an actuarial range.
-- **Events:** motor events (used-car price spikes, PPO changes, fraud rings), a pandemic-style demand shock, FOS and Consumer Duty reviews, a results-day announcement.
-- **More products and channels:** pet, travel, commercial; direct vs PCW vs broker.
+- **Expansion only once.** A second line (pet is in the three-lines demo) or a choice between lines could follow; so could exiting a line.
+- **Dividends** are capped by the PRA test only. A payout-ratio view or supervisory scrutiny score are on the shelf.
+- **Reserving:** the triangle is paid only, annual, gross, with a chain-ladder estimate. Incurred triangles, net of reinsurance and a reserve-risk SCR view are next if wanted.
+- **Not added by choice:** more events (motor shocks, pandemic, FOS and Consumer Duty reviews) and investment shocks linked to the cycle.
+- **More products and channels:** pet, travel, direct vs PCW vs broker.
 - **Customers and pricing sophistication:** segments, data and analytics spend, telematics.
 - **Balance sheet:** full ledger, deferred acquisition costs, IFRS 17 view, risk margin.
-- **Correlated perils** across products; multiplayer leaderboard needs a small backend.
+- **Multiplayer leaderboard** needs a small backend.
 - **Tailored real-insurer version:** needs real segment mix, expense base, reinsurance programme and reserve triangles as profile inputs (keep non-public numbers out of this public repo).
 
 ## History: v0.1 calibration and findings (superseded)
