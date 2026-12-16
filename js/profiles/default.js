@@ -107,6 +107,20 @@
     // discount = min(maxDiscount, baseDiscount + discountSlope * max(0, discountRefCov - coverage at announcement)). `cost` is fees; `cooldown` = months between raises.
     equityRaise: { cost: 0.03, delay: 3, baseDiscount: 0.05, discountSlope: 0.5, discountRefCov: 1.3, maxDiscount: 0.25, cooldown: 6 },
 
+    // FCA / Consumer Duty. The conduct score (0-100) decays by `decay` each month and gains points when
+    //   gross claims paid / premium (12 months) is below fairValueFloor: (floor - ratio) * 100 * fairValueWeight, and
+    //   average claims-handling spend is below handlingFloor: (floor - spend) * handlingWeight.
+    // Above reviewScore the FCA opens a review (extra supervision cost); above enforceScore there is a monthly chance of enforcement.
+    fca: {
+      startScore: 20, decay: 0.97,
+      fairValueFloor: 0.70, fairValueWeight: 0.8,
+      handlingFloor: 0.95, handlingWeight: 30,
+      reviewScore: 50, reviewCostPM: 0.4,
+      enforceScore: 65, enforceProb: 0.08, scoreAfterFine: 35,
+      fineMin: 4, fineRange: 8, redressMin: 8, redressRange: 20, // £m
+      incidentProb: 0.004, incidentMin: 3, incidentRange: 9, // operational incidents (outage, cyber), £m
+    },
+
     solvency: {
       amber: 1.20, // dividends blocked below this
       red: 1.00, // recovery plan

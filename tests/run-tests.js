@@ -105,6 +105,15 @@ if (process.argv.includes('--check')) {
   ok(rg.fin.shares === rc.fin.shares && rg.fin.equity === rc.fin.equity, 'a save made while a raise is pending continues identically');
   ok(!E.raiseCapital(rg, 50).ok, 'the cooldown stops an immediate second raise');
 
+  // FCA: starving claims handling gets you fined; ordinary play does not
+  let finedLow = 0, finedBase = 0;
+  for (let seed = 1; seed <= 10; seed++) {
+    if (runGame(seed, 120, (s) => eachKey((k) => { s.policy[k].handling = 0.75; })).reg.fines > 0) finedLow++;
+    if (runGame(seed, 120).reg.fines > 0) finedBase++;
+  }
+  ok(finedLow >= 8, 'under-investing in claims handling (0.75x) draws an FCA fine (' + finedLow + ' of 10 games)');
+  ok(finedBase === 0, 'default play is not fined by the FCA (' + finedBase + ' of 10 games)');
+
   // A reckless strategy can end in regulatory intervention
   let over = 0;
   for (let seed = 1; seed <= 20; seed++) {

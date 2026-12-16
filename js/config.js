@@ -89,6 +89,7 @@
       p.pattern = buildPattern(p.payout.head, p.payout.len, p.payout.residual);
     });
     const sections = { handling: ['leakMax', 'leakSlope', 'laeExp', 'retPerStep'], marketing: ['maxLift', 'slope'], valuation: ['growthWeight', 'growthClamp'],
+      fca: ['startScore', 'decay', 'fairValueFloor', 'fairValueWeight', 'handlingFloor', 'handlingWeight', 'reviewScore', 'reviewCostPM', 'enforceScore', 'enforceProb', 'scoreAfterFine', 'fineMin', 'fineRange', 'redressMin', 'redressRange', 'incidentProb', 'incidentMin', 'incidentRange'],
       equityRaise: ['cost', 'delay', 'baseDiscount', 'discountSlope', 'discountRefCov', 'maxDiscount', 'cooldown'] };
     Object.keys(sections).forEach((sec) => {
       if (!cfg[sec]) throw new Error('Profile "' + name + '" is missing the "' + sec + '" section (copy it from default.js).');

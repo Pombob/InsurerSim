@@ -22,30 +22,34 @@
     lossRatioTTM,
 
     init(s) {
-      s.reg = { fcaScore: 20, complaints: 100, fairValueFloor: 0.55, lrTTM: null, fines: 0, incidents: 0 };
+      s.reg = { fcaScore: C.fca.startScore, complaints: 100, fairValueFloor: C.fca.fairValueFloor, lrTTM: null, fines: 0, incidents: 0, review: false };
     },
 
     step(s, ctx) {
-      const g = s.reg, r = s.rng;
+      const g = s.reg, r = s.rng, F = C.fca;
       const hAvg = C.keys.reduce((a, k) => a + s.policy[k].handling, 0) / C.keys.length;
       g.complaints = 100 * Math.pow(hAvg, -1.5);
       g.lrTTM = lossRatioTTM(s);
 
       let pts = 0;
-      if (g.lrTTM !== null) pts += Math.max(0, (0.60 - g.lrTTM) * 100) * 0.15; // poor value for customers
-      pts += Math.max(0, 0.9 - hAvg) * 12; // under-investing in claims handling
-      g.fcaScore = R.clamp(g.fcaScore * 0.97 + pts, 0, 100);
+      if (g.lrTTM !== null) pts += Math.max(0, (F.fairValueFloor - g.lrTTM) * 100) * F.fairValueWeight; // poor value for customers
+      pts += Math.max(0, F.handlingFloor - hAvg) * F.handlingWeight; // under-investing in claims handling
+      g.fcaScore = R.clamp(g.fcaScore * F.decay + pts, 0, 100);
 
       let cost = 0;
       ctx.reg = { cost: 0, notes: [] };
-      if (g.fcaScore > 65 && R.next(r) < 0.05) {
-        const fine = 4 + 8 * R.next(r), redress = 8 + 20 * R.next(r);
+      if (g.fcaScore > F.reviewScore) {
+        cost += F.reviewCostPM; // supervision and remediation work
+        if (!g.review) { g.review = true; ctx.notes.push('The FCA has opened a review of your conduct (score ' + g.fcaScore.toFixed(0) + '/100): fair value and claims handling are under scrutiny, and supervision costs rise.'); }
+      } else if (g.review && g.fcaScore < F.reviewScore - 10) { g.review = false; ctx.notes.push('The FCA has closed its review.'); }
+      if (g.fcaScore > F.enforceScore && R.next(r) < F.enforceProb) {
+        const fine = F.fineMin + F.fineRange * R.next(r), redress = F.redressMin + F.redressRange * R.next(r);
         cost += fine + redress;
-        g.fines += fine; g.fcaScore = 35;
+        g.fines += fine; g.fcaScore = F.scoreAfterFine;
         ctx.notes.push('FCA enforcement outcome: fine £' + fine.toFixed(1) + 'm plus customer redress £' + redress.toFixed(1) + 'm (Consumer Duty failings).');
       }
-      if (R.next(r) < 0.004) {
-        const inc = 3 + 9 * R.next(r);
+      if (R.next(r) < F.incidentProb) {
+        const inc = F.incidentMin + F.incidentRange * R.next(r);
         cost += inc; g.incidents += 1;
         ctx.notes.push('Operational incident (systems outage / cyber event) cost £' + inc.toFixed(1) + 'm.');
       }

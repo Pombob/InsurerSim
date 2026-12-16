@@ -91,7 +91,7 @@
       else if (ind < 0.88) out.push({ href: '#/' + k, cls: 'good', t: cfg.name + ' margin is wide', b: 'Indicated cost is only ' + pct(ind, 0) + ' of premium. You could cut price to win share.' });
     });
     if (s.cap.cov < s.policy.targetSolvency) out.push({ href: '#/risk', cls: 'bad', t: 'Solvency coverage is below your ' + pct(s.policy.targetSolvency, 0) + ' target', b: 'Currently ' + pct(s.cap.cov, 0) + '. Reinsure more, reduce risk or raise capital (a raise takes ' + C.equityRaise.delay + ' months to arrive).' });
-    if (s.reg.fcaScore > 50) out.push({ href: '#/risk', cls: 'bad', t: 'FCA conduct risk is elevated', b: 'Score ' + f1(s.reg.fcaScore, 0) + '/100. Check fair value and claims handling.' });
+    if (s.reg.fcaScore > C.fca.reviewScore - 10) out.push({ href: '#/risk', cls: 'bad', t: s.reg.review ? 'The FCA is reviewing your conduct' : 'FCA conduct risk is rising', b: 'Score ' + f1(s.reg.fcaScore, 0) + '/100. Check fair value (claims paid ÷ premium) and claims-handling spend.' });
     KEYS.forEach((k) => { const r = s.market.infl[k].rate; if (r > C.products[k].inflMean + 0.02) out.push({ href: '#/' + k, cls: 'bad', t: C.products[k].name + ' claims inflation is running at ' + pct(r, 1), b: 'Competitors lag cost increases. Pricing ahead of the market protects margin.' }); });
     if (!out.length) out.push({ href: '#/finance', cls: 'good', t: 'Nothing urgent', b: 'Run the next quarter, or review finance and capital.' });
     return out.slice(0, 4);
@@ -137,7 +137,7 @@
       meter('1-in-200 storm, net of reinsurance, vs own funds', pct((cap.parts.cat || 0) / cap.own, 0), (cap.parts.cat || 0) / cap.own / 0.5, { note: 'About ' + money(cap.parts.cat || 0) + ' after quota share and cat cover' }) +
       '</div><div>' +
       meter('Assets ÷ gross claims reserves', f1(f.investments / Math.max(1, f.grossRes), 1) + '×', f.investments / Math.max(1, f.grossRes) / 6, { note: 'Liquidity cushion for claims payments' }) +
-      meter('FCA conduct risk score', f1(s.reg.fcaScore, 0) + ' / 100', s.reg.fcaScore / 100, { tone: s.reg.fcaScore > 65 ? 'bad' : s.reg.fcaScore > 40 ? 'warn' : '', note: 'Fair value, complaints and claims handling' }) +
+      meter('FCA conduct risk score', f1(s.reg.fcaScore, 0) + ' / 100', s.reg.fcaScore / 100, { tone: s.reg.fcaScore > C.fca.enforceScore ? 'bad' : s.reg.fcaScore > C.fca.reviewScore - 10 ? 'warn' : '', tick: C.fca.enforceScore / 100, tickLabel: 'Enforcement risk', note: 'Fair value, complaints and claims handling' + (s.reg.review ? ' · FCA review open' : '') }) +
       '</div></div></div>' +
       '<div class="panel"><h2>On your desk</h2><div class="desk">' + alerts(s).map((x) => '<a class="' + x.cls + '" href="' + x.href + '"><b>' + x.t + '</b><span>' + x.b + '</span></a>').join('') + '</div></div>' +
       '<div class="panel"><div class="head"><h2>Recent months</h2><span class="muted small">Independent scales · last ' + Math.min(24, rows.length) + ' months</span></div><div class="grid g3">' +
@@ -303,11 +303,11 @@
       '<p class="muted small">Simplified standard-formula approach. Components combine with diversification, so the SCR (' + money(c.scr, 0) + ') is less than their sum.</p>' +
       '<table><tr><td>Amber (distributions blocked) below</td><td>' + pct(C.solvency.amber, 0) + '</td></tr><tr><td>Recovery plan below</td><td>' + pct(C.solvency.red, 0) + '</td></tr><tr><td>Resolution (two months) below</td><td>' + pct(C.solvency.resolution, 0) + '</td></tr></table></div>' +
       '<div class="panel"><h2>FCA &amp; Consumer Duty</h2>' +
-      meter('Conduct risk score', f1(g.fcaScore, 0) + ' / 100', g.fcaScore / 100, { tone: g.fcaScore > 65 ? 'bad' : g.fcaScore > 40 ? 'warn' : '', note: 'Above 65 risks enforcement action' }) +
-      '<table><tr><td>Fair value: claims paid ÷ premium (12m)</td><td>' + (lr === null ? '—' : pct(lr, 0)) + (lr !== null && lr < g.fairValueFloor ? ' ⚠ low' : '') + '</td></tr>' +
+      meter('Conduct risk score', f1(g.fcaScore, 0) + ' / 100', g.fcaScore / 100, { tone: g.fcaScore > C.fca.enforceScore ? 'bad' : g.fcaScore > C.fca.reviewScore - 10 ? 'warn' : '', tick: C.fca.enforceScore / 100, tickLabel: 'Enforcement risk', note: 'Above ' + C.fca.reviewScore + ' the FCA opens a review; above ' + C.fca.enforceScore + ' it can fine you' + (g.review ? ' · review open now' : '') }) +
+      '<table><tr><td>Fair value: claims paid ÷ premium (12m)</td><td>' + (lr === null ? '—' : pct(lr, 0)) + (lr !== null && lr < g.fairValueFloor ? ' ⚠ below ' + pct(g.fairValueFloor, 0) : '') + '</td></tr>' +
       '<tr><td>Complaints index (100 = baseline)</td><td>' + f1(g.complaints, 0) + '</td></tr><tr><td>Fines and redress to date</td><td>' + money(g.fines) + '</td></tr>' +
       '<tr><td>Price walking</td><td>Banned (renewal = new business price)</td></tr></table>' +
-      '<p class="muted small">Charging much more than claims are worth risks a fair-value finding; skimping on claims handling raises complaints and FCA attention.</p></div></div>' +
+      '<p class="muted small">Consumer Duty fair value: if less than ' + pct(g.fairValueFloor, 0) + ' of premium goes back out in claims for long, the FCA will say customers are overcharged. Skimping on claims handling (below ' + pct(C.fca.handlingFloor, 0) + ' of base spend) raises complaints and conduct risk too.</p></div></div>' +
       '<div class="panel"><h2>Event log</h2>' + (s.log.length ? '<ul class="log">' + s.log.slice(-12).reverse().map((l) => '<li><b>' + l.label + '</b> ' + l.text + '</li>').join('') + '</ul>' : '<p class="muted">Nothing has happened yet.</p>') + '</div>';
   };
 
