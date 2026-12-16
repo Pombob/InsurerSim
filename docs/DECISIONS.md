@@ -12,7 +12,7 @@
 8. **Score:** total shareholder return (price change plus dividends). Share price follows book value times a price-to-book derived from 24-month return on equity.
 9. **Original implementation.** Mechanics, wording and design are written from scratch; the bank simulation that inspired it was used only for its general structure (overview, operate, oversight, review).
 
-10. **Profiles (v0.2).** All insurer-specific data moved into `js/profiles/`; the engine and screens loop over the profile's product list, so any number of products works and spin-offs are data files. Verified behaviour-neutral: 12 seeds x 60 months gave identical results before and after. Two example profiles ship (motor-only, three products). Saves are per profile.
+10. **Profiles (v0.2).** All insurer-specific data moved into `js/profiles/`; the engine and screens loop over the profile's product list, so any number of products works and spin-offs are data files. Verified behaviour-neutral: 12 seeds x 60 months gave identical results before and after. Example profiles have changed since: see decisions 26 to 30. Saves are per profile.
 11. **Single repository, many profiles** is the recommended route for spin-offs. A separate fork per insurer is only worth it when an insurer needs bespoke logic.
 
 12. **v0.3 balance patch (from `docs/PLAYTEST-v0.2.md`).** All numbers live in `js/profiles/default.js`.
