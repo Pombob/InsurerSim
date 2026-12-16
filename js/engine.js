@@ -22,6 +22,9 @@
     p.reins.scheme = {}; // industry scheme levels (Flood Re): index into the peril's scheme.levels
     Object.keys(C.perils).forEach((pk) => { if (C.perils[pk].scheme) p.reins.scheme[pk] = C.perils[pk].scheme.default; });
     C.keys.forEach((k) => { p[k] = { priceVsMkt: 0, appetite: 'standard', marketing: 1, handling: 1 }; });
+    const d = C.policyDefaults || {}; // a profile may open with a different stance, such as a dividend already being paid
+    if (d.dividendQ !== undefined) p.dividendQ = d.dividendQ;
+    if (d.targetSolvency !== undefined) p.targetSolvency = d.targetSolvency;
     return p;
   }
 

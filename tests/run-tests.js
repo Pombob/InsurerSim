@@ -78,7 +78,7 @@ if (process.argv.includes('--check')) {
   // Reinsurance chosen in the December window takes effect on 1 January
   const rs = E.newGame(3, 0);
   for (let i = 0; i < 11; i++) E.step(rs);
-  const newTerms = { qs: 0.3, ret: 40, lim: C.reins.limOptions[C.reins.limOptions.length - 1] };
+  const newTerms = { qs: 0.3, ret: C.reins.retOptions[C.reins.retOptions.length - 1], lim: C.reins.limOptions[C.reins.limOptions.length - 1] };
   rs.policy.reins = newTerms;
   const before = JSON.stringify(rs.rein.active);
   E.step(rs);
@@ -204,12 +204,12 @@ if (process.argv.includes('--check')) {
   {
     let cut = 0, cutNoted = 0, paid = 0, minAfter = 9;
     for (let seed = 1; seed <= 8; seed++) {
-      const g = E.newGame(seed, 0); g.policy.dividendQ = 60;
+      const g = E.newGame(seed, 0); const DV = C.limits.dividendMax; g.policy.dividendQ = DV;
       for (let i = 0; i < 36 && !g.over; i++) {
         const head = g.cap.headroom;
         E.step(g);
         if ([2, 5, 8, 11].indexOf(g.last.m) >= 0 && g.last.cov >= C.solvency.amber) {
-          if (g.last.div < 60 - 1e-6) { cut++; if (g.last.notes.some((n) => n.indexOf('PRA dividend assessment') === 0 || n.indexOf('Dividend of') === 0)) cutNoted++; }
+          if (g.last.div < DV - 1e-6) { cut++; if (g.last.notes.some((n) => n.indexOf('PRA dividend assessment') === 0 || n.indexOf('Dividend of') === 0)) cutNoted++; }
           paid += g.last.div; minAfter = Math.min(minAfter, g.last.div - (head + g.last.profit));
         }
       }
@@ -281,12 +281,33 @@ if (process.argv.includes('--check')) {
   ok(finedLow >= 8, 'under-investing in claims handling (0.75x) draws an FCA fine (' + finedLow + ' of 10 games)');
   ok(finedBase === 0, 'default play is not fined by the FCA (' + finedBase + ' of 10 games)');
 
+  // Lines with their own fixed quota share (qsFixed) keep it whatever the account-wide quota share is; price ranges limit the price lever
+  const fixedKeys = C.keys.filter((k) => C.products[k].qsFixed !== undefined && C.dormant.indexOf(k) < 0);
+  if (fixedKeys.length) {
+    const g = E.newGame(5, 0);
+    g.policy.reins.qs = 0;
+    for (let i = 0; i < 14 && !g.over; i++) E.step(g);
+    const rest = C.keys.filter((k) => fixedKeys.indexOf(k) < 0 && C.dormant.indexOf(k) < 0);
+    ok(fixedKeys.every((k) => g.cohorts[k].every((co) => co.age > 13 ? true : co.qs === C.products[k].qsFixed)), 'a fixed-cession line keeps its own quota share when the account-wide share is set to 0 (' + fixedKeys.join(', ') + ')');
+    ok(rest.every((k) => g.cohorts[k].filter((co) => co.age < 12).every((co) => co.qs === 0)), 'the other lines follow the account-wide quota share');
+    const d = g.last.detail.re;
+    const ceded = fixedKeys.reduce((a, k) => a + C.products[k].qsFixed * g.last.written[k], 0);
+    ok(Math.abs(d.cededWritten - ceded) < 1e-6, 'ceded premium is the fixed cessions only when the account-wide share is nil (£' + d.cededWritten.toFixed(1) + 'm a month)');
+    const ev = C.keys.filter((k) => C.products[k].priceRange);
+    ev.forEach((k) => {
+      const lo = E.newGame(2, 0), hi = E.newGame(2, 0);
+      lo.policy[k].priceVsMkt = 15; hi.policy[k].priceVsMkt = C.products[k].priceRange[1];
+      E.step(lo); E.step(hi);
+      ok(Math.abs(lo.last.priceRel[k] - hi.last.priceRel[k]) < 1e-9, k + ' price cannot be set beyond its contract range (+' + C.products[k].priceRange[1] + '%)');
+    });
+  }
+
   // A reckless strategy can end in regulatory intervention
   let over = 0;
   for (let seed = 1; seed <= 20; seed++) {
     const g = runGame(seed, 120, (s0b) => {
       eachKey((k) => { s0b.policy[k].priceVsMkt = -15; s0b.policy[k].appetite = 'broad'; });
-      s0b.policy.invest = 'growth'; s0b.policy.prudence = 0; s0b.policy.reins = { qs: 0, ret: 40, lim: C.reins.limOptions[0] };
+      s0b.policy.invest = 'growth'; s0b.policy.prudence = 0; s0b.policy.reins = { qs: 0, ret: C.reins.retOptions[C.reins.retOptions.length - 1], lim: C.reins.limOptions[0] };
     });
     if (g.over && !g.over.completed) over++;
   }

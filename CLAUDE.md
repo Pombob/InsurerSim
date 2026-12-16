@@ -7,7 +7,7 @@ A static browser simulation of a UK general insurer. Plain HTML, CSS and classic
 - `node tests/run-tests.js [--profile=name]`: calibration report (year-by-year tables for 5 seeds).
 - `node tests/run-tests.js --check [--profile=name]`: assertions for one profile.
 - `node tests/sweep.js [--profile=name] [--seeds=40] [--months=60]`: how much each decision matters. Run after any tuning change and compare.
-- Play locally: open `index.html`, or `python3 -m http.server` then http://localhost:8000. Another insurer: `?profile=motor-specialist`.
+- Play locally: open `index.html`, or `python3 -m http.server` then http://localhost:8000. Another insurer: `?profile=lirect-dine`.
 
 ## Architecture (read this before editing)
 - `js/profiles/*.js` hold DATA describing an insurer (products, volumes, claims experience, perils, reinsurance options, capital thresholds). `default.js` is the full reference. Other profiles extend it and list only differences. See `docs/PROFILES.md`.

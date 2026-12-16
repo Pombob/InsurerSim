@@ -41,7 +41,7 @@ The engine is separate from the screens, and each part of the insurer is its own
 
 ## Spin-off versions for a specific insurer
 
-Copy `js/profiles/motor-specialist.js`, change the numbers, add its script tag to `index.html`, and open `index.html?profile=yourname`. The core game stays shared. Two worked examples ship with the game: a motor-only insurer and a three-product insurer. Full guide, including how to calibrate to a real insurer's public accounts: `docs/PROFILES.md`.
+Copy `js/profiles/lirect-dine.js` (overrides only), change the numbers, add its script tag to `index.html`, and open `index.html?profile=yourname`. The core game stays shared. The worked example that ships with the game is a large five-line personal-lines insurer scaled to public figures (Lirect Dine Group). Full guide, including how to calibrate to a real insurer's public accounts: `docs/PROFILES.md`.
 
 ## Working on it with Claude Code
 

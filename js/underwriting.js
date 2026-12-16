@@ -23,12 +23,14 @@
     return act && act[pk] !== undefined ? act[pk] : pe.scheme.levels[pe.scheme.default].cede;
   };
   const isLive = (s, k) => !s.prod || !s.prod[k] || s.prod[k].live !== false;
+  /** Share of a line's premium and claims ceded under quota share: the line's own fixed cession (products[k].qsFixed, e.g. a partnership book reinsured on separate terms), else the account-wide quota share the player chooses. */
+  const qsOf = (s, k) => { const f = C.products[k].qsFixed; return f !== undefined ? f : (s && s.rein && s.rein.active ? s.rein.active.qs : C.reins.qs0); };
 
   /** New lines get a launch push in new business that fades over rampMonths. */
   const launchPush = (s, P) => (P.launchedAt === undefined ? 1 : 1 + C.expansion.rampBoost * Math.max(0, 1 - (s.t - P.launchedAt) / C.expansion.rampMonths));
   const ratingVol = (s) => (s.rating ? C.rating.grades[s.rating.idx].vol : 1);
 
-  NS.helpers = { leak, laeRate, costPP, perilScale, perilPP, cedeFor, isLive, ayOf: (acc) => C.start.year + Math.floor((acc + C.start.month) / 12) };
+  NS.helpers = { leak, laeRate, costPP, perilScale, perilPP, cedeFor, isLive, qsOf, ayOf: (acc) => C.start.year + Math.floor((acc + C.start.month) / 12) };
 
   NS.modules.underwriting = {
     id: 'underwriting',
@@ -55,7 +57,8 @@
           ctx.u[k] = { price: Mk, market: Mk, rel: 1, ret: cfg.ret0, nb: 0, lapses: 0, written: 0, earned: 0, policies: 0, acq: 0, mkt: 0, oh: 0, levy: 0 };
           return;
         }
-        const price = Mk * (1 + pol.priceVsMkt / 100);
+        const pr = cfg.priceRange || [-15, 15]; // a contract book can limit how far its price may move from the market line
+        const price = Mk * (1 + R.clamp(pol.priceVsMkt, pr[0], pr[1]) / 100);
         const rel = price / Mk;
         const app = C.appetite[pol.appetite];
         const h = pol.handling;

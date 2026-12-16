@@ -63,7 +63,7 @@ Five-year do-nothing return is about 4%. Ten bot styles (250 seeds, 10 years): s
 - **Flood Re is a small lever.** Ceding much less gains a few points with little extra game-over risk. Could give flood a heavier tail, or make eligibility depend on the book's flood-prone share.
 - **Pricing indicator is a perfect oracle.** The market-price signal tells the player exactly where to price. Add noise or a lag, or make it an analytics purchase.
 - **Do-nothing flat volumes:** the profile `growth` parameter is unused, so a passive book never grows or shrinks with the market.
-- **Expansion only once.** A second line (pet is in the three-lines demo) or a choice between lines could follow; so could exiting a line.
+- **Expansion only once.** A second line or a choice between lines could follow; so could exiting a line.
 - **Dividends** are capped by the PRA test only. A payout-ratio view or supervisory scrutiny score are on the shelf.
 - **Reserving:** the triangle is paid only, annual, gross, with a chain-ladder estimate. Incurred triangles, net of reinsurance and a reserve-risk SCR view are next if wanted.
 - **Not added by choice:** more events (motor shocks, pandemic, FOS and Consumer Duty reviews) and investment shocks linked to the cycle.

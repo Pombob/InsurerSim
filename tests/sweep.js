@@ -8,7 +8,7 @@ const arg = (n, d) => { const a = process.argv.find((x) => x.startsWith('--' + n
 const SEEDS = arg('seeds', 40), MONTHS = arg('months', 60);
 
 const all = (p, fn) => C.keys.forEach((k) => fn(p[k]));
-const maxLim = C.reins.limOptions[C.reins.limOptions.length - 1];
+const maxLim = C.reins.limOptions[C.reins.limOptions.length - 1], maxRet = C.reins.retOptions[C.reins.retOptions.length - 1], minRet = C.reins.retOptions[0];
 const SCENARIOS = {
   'default': () => {},
   'price +5% vs market': (p) => all(p, (x) => { x.priceVsMkt = 5; }),
@@ -19,18 +19,18 @@ const SCENARIOS = {
   'heavy marketing (1.5x)': (p) => all(p, (x) => { x.marketing = 1.5; }),
   'claims handling 1.3x': (p) => all(p, (x) => { x.handling = 1.3; }),
   'claims handling 0.8x': (p) => all(p, (x) => { x.handling = 0.8; }),
-  'no reinsurance': (p) => { Object.assign(p.reins, { qs: 0, ret: 40, lim: C.reins.limOptions[0] }); },
-  'no cat cover (keeps quota share)': (p) => { Object.assign(p.reins, { ret: 40, lim: C.reins.limOptions[0] }); },
+  'no reinsurance': (p) => { Object.assign(p.reins, { qs: 0, ret: maxRet, lim: C.reins.limOptions[0] }); },
+  'no cat cover (keeps quota share)': (p) => { Object.assign(p.reins, { ret: maxRet, lim: C.reins.limOptions[0] }); },
   'cat cover only (no quota share)': (p) => { p.reins.qs = 0; },
-  'heavy reinsurance': (p) => { Object.assign(p.reins, { qs: 0.3, ret: 15, lim: maxLim }); },
+  'heavy reinsurance': (p) => { Object.assign(p.reins, { qs: C.reins.qsOptions[C.reins.qsOptions.length - 1], ret: minRet, lim: maxLim }); },
   'Flood Re: cede much less': (p) => { Object.keys(p.reins.scheme).forEach((k) => { p.reins.scheme[k] = 0; }); },
   'Flood Re: cede much more': (p) => { Object.keys(p.reins.scheme).forEach((k) => { p.reins.scheme[k] = C.perils[k].scheme.levels.length - 1; }); },
   'cautious investments': (p) => { p.invest = 'cautious'; },
   'growth investments': (p) => { p.invest = 'growth'; },
   'reserving prudence 8%': (p) => { p.prudence = 0.08; },
   'reserving prudence 0%': (p) => { p.prudence = 0; },
-  'dividend 15m/quarter': (p) => { p.dividendQ = 15; },
-  'dividend 30m/quarter': (p) => { p.dividendQ = 30; },
+  'dividend 25% of max': (p) => { p.dividendQ = 0.25 * C.limits.dividendMax; },
+  'dividend 50% of max': (p) => { p.dividendQ = 0.5 * C.limits.dividendMax; },
 };
 
 function run(tweak) {

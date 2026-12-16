@@ -3,10 +3,10 @@
 A **profile** is a data file describing one insurer. The engine and screens are shared, so improvements to the core reach every insurer, and a spin-off is mostly numbers.
 
 ## Using a profile
-Open the game with `?profile=<name>`, for example `index.html?profile=motor-specialist`, or pick one under Settings. Each profile keeps its own saved game and past games.
+Open the game with `?profile=<name>`, for example `index.html?profile=lirect-dine`, or pick one under Settings. Each profile keeps its own saved game and past games.
 
 ## Making one
-1. Create `js/profiles/<name>.js`. Easiest is to copy `motor-specialist.js` (overrides only) or `default.js` (everything).
+1. Create `js/profiles/<name>.js`. Easiest is to copy `lirect-dine.js` (overrides only) or `default.js` (everything).
 2. Add `<script src="js/profiles/<name>.js"></script>` to `index.html`, before `js/config.js`.
 3. Run `node tests/run-all.js`. It tests every profile file automatically.
 

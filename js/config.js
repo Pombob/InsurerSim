@@ -84,6 +84,8 @@
       need.forEach((f) => { if (p[f] === undefined) throw new Error('Product "' + k + '" is missing "' + f + '".'); });
       if (p.season.length !== 12) throw new Error('Product "' + k + '" season needs 12 values.');
       p.key = k;
+      if (p.priceRange && (!Array.isArray(p.priceRange) || p.priceRange.length !== 2 || p.priceRange[0] > 0 || p.priceRange[1] < 0)) throw new Error('Product "' + k + '": priceRange must be [low, high] percentages around 0, for example [-5, 5].');
+      if (p.qsFixed !== undefined && (typeof p.qsFixed !== 'number' || p.qsFixed < 0 || p.qsFixed >= 1)) throw new Error('Product "' + k + '": qsFixed must be a share between 0 and 1.');
       p.perils = p.perils || [];
       p.perils.forEach((pk) => { if (!cfg.perils || !cfg.perils[pk]) throw new Error('Product "' + k + '" uses unknown peril "' + pk + '".'); });
       p.pattern = buildPattern(p.payout.head, p.payout.len, p.payout.residual);
@@ -110,6 +112,7 @@
     Object.keys(cfg.invest).forEach((k) => {
       ['spread', 'vol', 'riskCharge', 'crash', 'crashProb'].forEach((f) => { if (typeof cfg.invest[k][f] !== 'number') throw new Error('Profile "' + name + '": invest.' + k + '.' + f + ' must be a number.'); });
     });
+    ['dividendMax', 'dividendStep', 'raiseDefault', 'raiseStep'].forEach((f) => { if (!cfg.limits || typeof cfg.limits[f] !== 'number') throw new Error('Profile "' + name + '": limits.' + f + ' must be a number.'); });
     cfg.dormant = [];
     if (cfg.expansion) {
       const ex = cfg.expansion;

@@ -27,19 +27,20 @@
     const prem = Math.sqrt(ss + cross);
 
     // 1-in-200 event for each peril, summed across every line it hits (one storm hits all lines at once), then perils combined as independent
-    const byPeril = {};
+    const byPeril = {}, byPerilNet = {};
     KEYS.forEach((k) => {
       const cfg = C.products[k];
       cfg.perils.forEach((pk) => {
         const pe = C.perils[pk];
         const e = s.prod[k].policies * H().perilPP(cfg, pk, H().cedeFor(s, cfg, pk)) * s.market.infl[k].idx * Math.exp(pe.sigma * pe.zq - 0.5 * pe.sigma * pe.sigma) / 1e6;
         byPeril[pk] = (byPeril[pk] || 0) + e;
+        byPerilNet[pk] = (byPerilNet[pk] || 0) + e * (1 - H().qsOf(s, k));
       });
     });
-    let g2 = 0;
-    Object.keys(byPeril).forEach((pk) => { g2 += byPeril[pk] * byPeril[pk]; });
+    let g2 = 0, n2 = 0;
+    Object.keys(byPeril).forEach((pk) => { g2 += byPeril[pk] * byPeril[pk]; n2 += byPerilNet[pk] * byPerilNet[pk]; });
     const gross200 = Math.sqrt(g2);
-    const net = gross200 * (1 - a.qs);
+    const net = Math.sqrt(n2); // after each line's quota share
     const rec = Math.min(a.lim, Math.max(0, net - a.ret));
     const cat = net - rec + rec * a.rol;
 

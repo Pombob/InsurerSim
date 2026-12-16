@@ -18,6 +18,11 @@
     start: { year: 2027, month: 0 }, // Jan 2027
     company: { name: 'Wrenfield Insurance plc' },
 
+    // Size of the dials the player sees (£m): dividend per quarter (maximum, step) and the equity-raise box (starting amount, step).
+    limits: { dividendMax: 60, dividendStep: 5, raiseDefault: 50, raiseStep: 10 },
+    // policyDefaults: where the player's settings start, if not the standard ones: { dividendQ (£m a quarter), targetSolvency }.
+    policyDefaults: {},
+
     taxRate: 0.25,
     shares0: 300, // millions
     equity0: 430,

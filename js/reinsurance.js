@@ -41,7 +41,7 @@
       const upr = C.keys.reduce((a, k) => a + s.prod[k].upr, 0);
       s.rein = {
         active: { qs: r.qs0, ret: r.ret0, lim: r.lim0, rol: rolFor(s, r.ret0, r.lim0), scheme: schemeCedes(null) },
-        riUPR: r.qs0 * upr,
+        riUPR: C.keys.reduce((a, k) => a + NS.helpers.qsOf(null, k) * s.prod[k].upr, 0),
         recYTD: 0,
       };
     },
@@ -54,9 +54,9 @@
     },
 
     /** Recovery on one gross catastrophe event, after the quota share. */
-    recovery(s, grossLoss) {
+    recovery(s, grossLoss, afterQS) {
       const a = s.rein.active;
-      const net = grossLoss * (1 - a.qs);
+      const net = afterQS === undefined ? grossLoss * (1 - a.qs) : afterQS; // afterQS: the loss left after each line's quota share
       const cap = Math.max(0, 2 * a.lim - s.rein.recYTD); // one reinstatement
       const rec = Math.min(a.lim, Math.max(0, net - a.ret), cap);
       s.rein.recYTD += rec;
@@ -69,11 +69,19 @@
       const a = s.rein.active;
       const written = C.keys.reduce((a, k) => a + ctx.u[k].written, 0);
       const earned = C.keys.reduce((a, k) => a + ctx.u[k].earned, 0);
-      const uprNow = C.keys.reduce((a, k) => a + s.prod[k].upr, 0);
-      const uprPrev = uprNow - (written - earned);
-      const rho = uprPrev > 0 ? s.rein.riUPR / uprPrev : 0;
-      const cededEarned = rho * earned;
-      const cededWritten = a.qs * written;
+      // Share of unearned premium ceded: lines with their own fixed cession keep it; the account-wide quota share takes up the rest of the ceded balance.
+      const H = NS.helpers;
+      let fixedUPR = 0, varUPR = 0;
+      C.keys.forEach((k) => { const u = s.prod[k].upr - (ctx.u[k].written - ctx.u[k].earned); if (C.products[k].qsFixed !== undefined) fixedUPR += C.products[k].qsFixed * u; else varUPR += u; });
+      const rhoVar = varUPR > 0 ? Math.min(1, Math.max(0, (s.rein.riUPR - fixedUPR) / varUPR)) : 0;
+      const rhoBy = {};
+      let cededEarned = 0, cededWritten = 0;
+      C.keys.forEach((k) => {
+        rhoBy[k] = C.products[k].qsFixed !== undefined ? C.products[k].qsFixed : rhoVar;
+        cededEarned += rhoBy[k] * ctx.u[k].earned;
+        cededWritten += H.qsOf(s, k) * ctx.u[k].written;
+      });
+      const rho = earned > 0 ? cededEarned / earned : 0;
       s.rein.riUPR += cededWritten - cededEarned;
       // Industry-scheme premium (Flood Re): the cost of ceding more (or the saving from ceding less) than the standard level, which is already priced into the market.
       let schemeCost = 0;
@@ -89,7 +97,7 @@
         });
       });
       ctx.re = {
-        schemeCost,
+        schemeCost, rhoBy,
         cededWritten, cededEarned,
         commission: C.reins.qsCommission * cededEarned,
         catPrem: a.lim * a.rol / 12,

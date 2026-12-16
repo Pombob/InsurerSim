@@ -189,7 +189,7 @@
     const tabs = '<div class="tabs">' + LK().map((x) => '<a href="#/' + x + '" class="' + (x === k ? 'on' : '') + '">' + C.products[x].name + '</a>').join('') + '</div>';
     return tabs +
       '<div class="grid g2"><div class="panel"><div class="eyebrow">Operate</div><h2>' + cfg.name + ' decisions</h2>' +
-      slider(k + '.priceVsMkt', 'Price vs market average', -15, 15, 0.5, 'sign', 'Applies to new and renewing customers alike. Price-walking is banned, so renewals cannot be charged more than new customers.') +
+      slider(k + '.priceVsMkt', 'Price vs market average', (cfg.priceRange || [-15, 15])[0], (cfg.priceRange || [-15, 15])[1], 0.5, 'sign', cfg.priceNote || 'Applies to new and renewing customers alike. Price-walking is banned, so renewals cannot be charged more than new customers.') +
       select(k + '.appetite', 'Underwriting appetite', [['tight', 'Tight: fewer, better risks'], ['standard', 'Standard'], ['broad', 'Broad: more volume, worse risks']], 'Broad appetite adds volume but also claims cost.') +
       slider(k + '.marketing', 'Marketing & PCW investment', 0.5, 2, 0.1, 'x', '1.00× is £' + f1(cfg.mktBase, 1) + 'm a month. Returns diminish, and extra volume only pays if your prices are adequate.') +
       slider(k + '.handling', 'Claims handling investment', 0.7, 1.4, 0.05, 'x', 'Better handling cuts leakage and improves retention and complaints, at a cost. Under-investing raises FCA risk.') +
@@ -333,7 +333,7 @@
     if (pr) note = 'Pending: £' + f1(pr.amount, 0) + 'm announced, arriving in ' + Math.max(0, pr.due - s.t) + ' month' + (pr.due - s.t === 1 ? '' : 's') + ' at a ' + pct(pr.disc, 0) + ' discount to the share price.';
     else if (q.cooldownLeft > 0) note = 'You raised recently. Investors need ' + q.cooldownLeft + ' more month' + (q.cooldownLeft > 1 ? 's' : '') + ' before another raise.';
     else note = 'Today’s terms: funds arrive in ' + q.delay + ' months, issued at a ' + pct(q.disc, 0) + ' discount to the share price (it widens when coverage is weak: coverage is ' + pct(q.cov, 0) + ' now), plus ' + pct(q.cost, 0) + ' costs. Raise before you are in trouble, not after.';
-    return '<label class="ctl"><span class="ctl-l">Raise new equity</span><span></span><input type="number" id="raise-amt" min="0" step="10" value="50"' + (blocked ? ' disabled' : '') + '><span class="hint">' + note + '</span></label>' +
+    return '<label class="ctl"><span class="ctl-l">Raise new equity</span><span></span><input type="number" id="raise-amt" min="0" step="' + C.limits.raiseStep + '" value="' + C.limits.raiseDefault + '"' + (blocked ? ' disabled' : '') + '><span class="hint">' + note + '</span></label>' +
       '<button class="btn btn-primary" id="btn-raise"' + (blocked ? ' disabled' : '') + '>Announce equity raise</button>';
   }
 
@@ -354,7 +354,7 @@
       '<tr class="tot"><td>Shareholders’ equity</td><td>' + money(ta - liab) + '</td></tr></table>' +
       '<p class="muted small">Book value per share £' + f1(f.equity / f.shares, 3) + ' · ' + f1(f.shares, 1) + 'm shares · dividends paid this year ' + money(ytd) + '.</p></div>' +
       '<div class="panel"><h2>Capital decisions</h2>' +
-      slider('dividendQ', 'Dividend per quarter', 0, 60, 5, 'm0', 'Paid at each quarter end if the PRA agrees: it must leave coverage above ' + pct(C.pra.divFloor + C.pra.divStress, 0) + ' after a bad year. Right now the PRA would allow up to ' + money(s.cap.headroom || 0, 0) + ' in total. Shareholders like dividends, regulators like buffers.') +
+      slider('dividendQ', 'Dividend per quarter', 0, C.limits.dividendMax, C.limits.dividendStep, 'm0', 'Paid at each quarter end if the PRA agrees: it must leave coverage above ' + pct(C.pra.divFloor + C.pra.divStress, 0) + ' after a bad year. Right now the PRA would allow up to ' + money(s.cap.headroom || 0, 0) + ' in total. Shareholders like dividends, regulators like buffers.') +
       slider('targetSolvency', 'Your solvency target', 1.2, 2.2, 0.05, 'pc0', 'Your own risk appetite. The PRA expects you to stay well above 100%.') +
       raiseBox(s) + '</div></div>';
   };

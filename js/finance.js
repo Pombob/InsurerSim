@@ -45,7 +45,7 @@
       s.fin.price0 = s.fin.price = s.fin.equity / s.fin.shares;
       KEYS.forEach((k) => {
         const cfg = C.products[k];
-        const m = C.dormant.indexOf(k) >= 0 ? 0 : cfg.policies0 * cfg.price0 / 12 / 1e6 * (1 - C.reins.qs0);
+        const m = C.dormant.indexOf(k) >= 0 ? 0 : cfg.policies0 * cfg.price0 / 12 / 1e6 * (1 - NS.helpers.qsOf(null, k));
         for (let i = 0; i < 12; i++) s.fin.nepQ[k].push(m);
       });
     },
@@ -85,8 +85,7 @@
       f.otherLiab = C.otherLiab0 * Math.max(0.5, earned * 12 / C.openingGWP);
       rebalance(s);
 
-      const rho = earned > 0 ? re.cededEarned / earned : 0;
-      KEYS.forEach((k) => { f.nepQ[k].push(u[k].earned * (1 - rho)); f.nepQ[k].shift(); });
+      KEYS.forEach((k) => { f.nepQ[k].push(u[k].earned * (1 - re.rhoBy[k])); f.nepQ[k].shift(); });
 
       // Share price: moves toward book value x justified price-to-book (from return on equity).
       f.profitQ.push(profit); if (f.profitQ.length > 24) f.profitQ.shift();

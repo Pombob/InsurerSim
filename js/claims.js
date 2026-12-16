@@ -119,7 +119,7 @@
           s.cohorts[k].push({
             acc: -a, age: a, priorCore: core, trueCore: core, trueCat: cat,
             paid: U * c, booked: U * (1 + s.policy.prudence * (1 - c)),
-            qs: C.reins.qs0, catRec: 0,
+            qs: H().qsOf(s, k), catRec: 0,
           });
         }
         seedTriangle(s, k);
@@ -130,7 +130,6 @@
       const month = s.date.m, r = s.rng;
       const Hh = H();
       ctx.cl = { events: [], catGross: 0, catRec: 0, reinst: 0, cededInc: 0, cededRes: 0, grossInc: 0, paid: 0, grossRes: 0, lae: 0 };
-      const act = s.rein.active;
 
       // Weather: each peril either happens this month or not, once for the whole market, and hits every line that lists it
       // (so one storm costs home, motor and commercial property together). The catastrophe cover then applies to the whole event.
@@ -148,10 +147,11 @@
           lines[k] = s.prod[k].policies * H().perilPP(cfg, pk, H().cedeFor(s, cfg, pk)) * s.market.infl[k].idx * sev;
           total += lines[k];
         });
-        const rc = NS.modules.reinsurance.recovery(s, total);
+        const afterQS = KEYS.reduce((a, k) => a + (lines[k] || 0) * (1 - H().qsOf(s, k)), 0);
+        const rc = NS.modules.reinsurance.recovery(s, total, afterQS);
         const nf = pe.nameFormat;
         const name = nf.prefix + nf.pool[Math.floor(R.next(r) * nf.pool.length)];
-        ctx.cl.events.push({ peril: pk, name, gross: total, net: total * (1 - act.qs) - rc.rec, rec: rc.rec, lines });
+        ctx.cl.events.push({ peril: pk, name, gross: total, net: afterQS - rc.rec, rec: rc.rec, lines });
         ctx.cl.reinst += rc.reinst;
         hit.forEach((k) => { catLoss[k] += lines[k]; catRecBy[k] += total > 0 ? rc.rec * lines[k] / total : 0; });
       });
@@ -173,7 +173,7 @@
 
         s.cohorts[k].push({
           acc: s.t, age: 0, priorCore, trueCore: trueAttr + trueLarge, trueCat: catGross,
-          paid: 0, booked: 0, qs: act.qs, catRec,
+          paid: 0, booked: 0, qs: H().qsOf(s, k), catRec,
         });
 
         // Develop every cohort one step.
