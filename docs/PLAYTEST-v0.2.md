@@ -1,5 +1,7 @@
 # Playtest report: Insurer Sim v0.2 (default profile)
 
+> **Applied in v0.3.** The balance patch, equity-raise rules, stricter FCA and fixed game term below were implemented in commits "v0.3 (1/5)" to "(5/5)". See `docs/DECISIONS.md` decisions 12 to 16 for what changed and the new calibration table.
+
 Date: 16 Dec 2026. Method: ten bot "players" each play full 10-year games (120 months) using only what the screens show, then a 250-seed batch per style and a random search over 400 static strategies. Nothing in the repo was changed; every fix below was tested on a scratch copy.
 
 Reproduce: `node tests/playthrough.js` (ten narrated games), `node tests/playthrough.js --seeds=250` (batch), `node tests/search.js --configs=400 --seeds=50` (which lever settings win).

@@ -2,6 +2,8 @@
 
 A browser simulation of running a UK general insurer (motor and home). You set prices against the price-comparison sites, manage claims handling and reserving, buy reinsurance, choose an investment strategy and keep enough capital for the PRA and FCA. Each month the market moves, claims arrive and the numbers update.
 
+A game lasts a fixed 5 or 10 years (chosen at the start) and ends with a scorecard graded on annualised total shareholder return. Raising capital takes three months and costs a discount, so plan ahead.
+
 It is a static site: no build step, no server, no dependencies. Saves live in the browser (`localStorage`).
 
 ## Play locally

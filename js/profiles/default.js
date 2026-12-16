@@ -30,7 +30,8 @@
     products: {
       motor: {
         key: 'motor', name: 'Motor',
-        policies0: 600000, price0: 560, ret0: 0.78, elNB: 6.0, elRet: 1.6,
+        // price0 (motor 552, home 325) was 560 / 330 before v0.3: market pricing now sits about 1.5% closer to cost, so a player who changes nothing earns about +30% over 10 years.
+        policies0: 600000, price0: 552, ret0: 0.78, elNB: 6.0, elRet: 1.6,
         attrFreq: 0.075, attrSev: 4300, largeFreq: 0.0004, largeMean: 275000, largeSigma: 1.0,
         aggNoise: 0.035, lae: 0.065,
         inflMean: 0.05, inflVol: 0.022,
@@ -42,7 +43,7 @@
       },
       home: {
         key: 'home', name: 'Home',
-        policies0: 900000, price0: 330, ret0: 0.84, elNB: 4.0, elRet: 1.1,
+        policies0: 900000, price0: 325, ret0: 0.84, elNB: 4.0, elRet: 1.1,
         attrFreq: 0.12, attrSev: 1500, largeFreq: 0.0006, largeMean: 75000, largeSigma: 1.1,
         aggNoise: 0.03, lae: 0.08,
         inflMean: 0.04, inflVol: 0.02,
@@ -99,8 +100,8 @@
     invest: {
       // vol = annual month-to-month noise in returns. crash / crashProb = size and monthly chance of a sharp sell-off (a fall of `crash` in the portfolio).
       cautious: { label: 'Cautious (gilts & short credit)', spread: 0.004, vol: 0.0072, riskCharge: 0.06, crash: 0, crashProb: 0 },
-      balanced: { label: 'Balanced (credit-heavy)', spread: 0.014, vol: 0.03, riskCharge: 0.14, crash: 0.08, crashProb: 0.012 },
-      growth: { label: 'Growth (credit + equities)', spread: 0.026, vol: 0.06, riskCharge: 0.24, crash: 0.16, crashProb: 0.012 },
+      balanced: { label: 'Balanced (credit-heavy)', spread: 0.014, vol: 0.03, riskCharge: 0.14, crash: 0.04, crashProb: 0.012 },
+      growth: { label: 'Growth (credit + equities)', spread: 0.026, vol: 0.06, riskCharge: 0.24, crash: 0.09, crashProb: 0.012 },
     },
 
     // Raising equity: announced now, funds arrive `delay` months later, issued at a discount that widens when coverage is weak.
@@ -134,7 +135,7 @@
     scoring: {
       gameOverMonthsBelow: 2,
       terms: [5, 10], defaultTerm: 5,
-      grades: [[0.10, 'Outstanding'], [0.06, 'Strong'], [0.03, 'Solid'], [0, 'Modest']], belowGrade: 'Shareholders lost money',
+      grades: [[0.08, 'Outstanding'], [0.05, 'Strong'], [0.03, 'Solid'], [0, 'Modest']], belowGrade: 'Shareholders lost money',
     },
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

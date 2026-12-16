@@ -15,36 +15,52 @@
 10. **Profiles (v0.2).** All insurer-specific data moved into `js/profiles/`; the engine and screens loop over the profile's product list, so any number of products works and spin-offs are data files. Verified behaviour-neutral: 12 seeds x 60 months gave identical results before and after. Two example profiles ship (motor-only, three products). Saves are per profile.
 11. **Single repository, many profiles** is the recommended route for spin-offs. A separate fork per insurer is only worth it when an insurer needs bespoke logic.
 
-## Calibration at v0.1 (30 seeds, default settings)
+12. **v0.3 balance patch (from `docs/PLAYTEST-v0.2.md`).** All numbers live in `js/profiles/default.js`.
+    - *Levers made to cost something:* tight appetite loses more volume (0.80x) for a modest cost saving; broad appetite adds cost; claims-handling spend now has a leakage curve and extra expense (`handling`); marketing has diminishing returns (`marketing`); catastrophe severity is capped (`perils.<id>.zmax`) so one draw cannot end the game on its own.
+    - *Valuation* rewards growth as well as return on equity (`valuation.growthWeight`).
+    - *Investments:* balanced and growth portfolios now carry a rare market crash (`crash`, `crashProb`), so the higher yield is paid for with tail risk. Cautious has none.
+13. **Equity raise is announce-then-wait.** Three months' delay, a discount that widens as coverage falls, a 3% cost, and a six-month cooldown (`equityRaise`). The free rescue made reckless play pay; it no longer does.
+14. **Stricter FCA** (player asked for "err on the side of stricter"). A conduct score builds from thin fair value (loss ratio below 70%) and under-spent claims handling (below 0.95x), decays 3% a month, triggers a costly review above 50 and enforcement (fine plus redress) above 65. Operational incidents are a small random extra. Measured over 100 games: default play 0% fined, handling 0.85x or lower 100% fined, "price +5%, tight, handling 1.3x" 41% fined. Everything is in `fca`.
+15. **Fixed game length: 5 or 10 years**, chosen at the start (default 5). The game ends with a scorecard and a grade on annualised shareholder return. The leaderboard is per term. Test tools use term 0 (open-ended).
+16. **Calibration target changed (player decision):** a player who changes nothing should earn about **+30% over 10 years**, down from about +50%, to punish passive play. Achieved by setting market prices about 1.5% closer to cost (motor 560 to 552, home 330 to 325) and sizing the investment crash. Profile `version` is now 2, so old saves are discarded.
 
-Combined ratio about 100%, profit about £35m a year, opening solvency coverage 175%, GWP about £630m, 600k motor and 900k home policies.
+## Calibration at v0.3 (300 seeds, no human reaction, `node tests/sweep.js --seeds=300 --months=120`)
+
+| Scenario | 10-year total return | Game overs |
+|---|---|---|
+| default (do-nothing) | 33% | 13/300 |
+| price +5% vs market | 33% | 0/300 |
+| price +10% vs market | 12% | 89/300 |
+| price -5% vs market | -35% | 253/300 |
+| tight appetite | 43% | 1/300 |
+| broad appetite | -1% | 93/300 |
+| claims handling 1.3x | 54% | 10/300 |
+| claims handling 0.8x | 1% | 45/300 |
+| no reinsurance | 37% | 33/300 |
+| heavy reinsurance | 17% | 8/300 |
+| cautious / growth investments | 32% / 33% | 2 / 80 of 300 |
+| dividend £15m / £30m a quarter | 15% / 8% | 180 / 221 of 300 |
+
+Five-year do-nothing return is about 7%. Ten bot styles (250 seeds, 10 years, with rescue raises): sensible styles 14% to 47%, reckless styles (Gary, Randy) at or below zero. Spread of sensible styles narrowed from about 60 points (v0.2) to about 35.
+
+Luck matters: total return has a standard deviation of about 70 points across seeds, so one game says little about skill and differences under about 10 points between strategies are noise at 250 seeds.
 
 ## Open questions and tuning ideas
 
-**Balance findings from `node tests/sweep.js` (default profile, 30 seeds x 5 years). Decide after playing:**
-
-| Scenario | Avg profit | Total return | Game overs |
-|---|---|---|---|
-| default | £34m | 23% | 0/30 |
-| price +5% vs market | £41m | 30% | 0/30 |
-| price +10% vs market | £41m | 33% | 0/30 |
-| tight appetite | £48m | 43% | 0/30 |
-| claims handling 1.3x | £42m | 35% | 0/30 |
-| growth investments | £40m | 33% | 5/30 |
-| dividend £30m/quarter | £25m | 25% | 13/30 |
-
-- **Three levers look like free lunches:** tight appetite, higher claims-handling spend, and pricing above market all beat default with no game overs. Each needs a real cost (tight appetite should cost more volume and fixed-cost absorption; handling spend should hit expenses harder; high prices should lose share faster, or trigger fair-value scrutiny).
-- **Broad appetite and price cuts** are punished hard (price -5%: 12 of 30 games end). Check that growth feels risky rather than hopeless.
-- Pricing is too forgiving above market (volume barely falls from +5% to +10%).
-
-- **Pricing is too forgiving at +5%.** Raising prices about 5% above market beats the default on average. Is the volume response (elasticity 6 for motor) too weak at the top end, or is "price discipline wins" the lesson we want?
-- **Reinsurance trade-off.** Heavy cover lowers returns but nothing else yet rewards it. Should rating agencies or bad-year volatility matter more? Cat XL expected-loss ratio is deliberately generous.
-- **Dividend lever** is easy to abuse early; consider a payout-ratio view and an explicit PRA dividend assessment.
-- **Investment risk** pays well on average. Add interest-rate and credit-spread shocks and duration matching.
-- **Reserving:** add a visible reserve triangle and actuarial "range" so players can judge adequacy, not just set a margin.
-- **Events:** add motor events (used-car price spikes, PPO changes, fraud rings), a pandemic-style demand shock, and regulatory shocks (FOS rulings, Consumer Duty reviews).
-- **More products and channels:** pet, travel, commercial; direct vs PCW vs broker, with different commission structures.
+- **Still the best two levers:** tight appetite and claims handling 1.3x beat default by 10 to 20 points with almost no game overs. Acceptable for now (they trade away volume and cost money) but watch them.
+- **Pricing indicator is a perfect oracle.** The market-price signal tells the player exactly where to price. Add noise or a lag, or make it an analytics purchase.
+- **Reinsurance** is roughly neutral up to a 30% quota share; cat XL is generous. Should rating pressure or volatility reward it?
+- **Do-nothing flat volumes:** the profile `growth` parameter is unused, so a passive book never grows or shrinks with the market.
+- **Luck vs skill:** investment returns are as volatile as underwriting. Is that the game we want? Consider interest-rate scenarios the player can see coming.
+- **Dividend lever** is easy to abuse early; consider a payout-ratio view and a PRA dividend assessment.
+- **Reserving:** add a visible reserve triangle and an actuarial range.
+- **Events:** motor events (used-car price spikes, PPO changes, fraud rings), a pandemic-style demand shock, FOS and Consumer Duty reviews, a results-day announcement.
+- **More products and channels:** pet, travel, commercial; direct vs PCW vs broker.
 - **Customers and pricing sophistication:** segments, data and analytics spend, telematics.
-- **Balance sheet:** full ledger, deferred acquisition costs, IFRS 17 view alongside Solvency UK, risk margin.
-- **Multiplayer / shared leaderboard** needs a small backend (for example a free serverless function and database).
-- **Tailored real-insurer version:** needs real segment mix, expense base, reinsurance programme and reserve triangles as inputs in `config.js`.
+- **Balance sheet:** full ledger, deferred acquisition costs, IFRS 17 view, risk margin.
+- **Correlated perils** across products; multiplayer leaderboard needs a small backend.
+- **Tailored real-insurer version:** needs real segment mix, expense base, reinsurance programme and reserve triangles as profile inputs (keep non-public numbers out of this public repo).
+
+## History: v0.1 calibration and findings (superseded)
+
+At v0.1 default play gave a combined ratio of about 100%, profit about £35m a year and a 5-year return of about 23%. Findings that led to v0.3: tight appetite, higher handling spend and above-market pricing were free lunches; reckless play was rescued by free capital raises; the FCA never fired. See `docs/PLAYTEST-v0.2.md`.

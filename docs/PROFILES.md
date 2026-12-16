@@ -31,8 +31,16 @@ Merge rules: objects merge, arrays are replaced whole, `null` deletes.
 | `products.<key>` | volumes and price (`policies0`, `price0`, `ret0`), price sensitivity (`elNB`, `elRet`), claims (`attrFreq`, `attrSev`, `largeFreq`, `largeMean`, `largeSigma`, `aggNoise`, `lae`), inflation (`inflMean`, `inflVol`), costs (`acqNew`, `acqRen`, `mktBase`, `ohPerPolicy`, `levy`), capital (`sigmaPrem`, `sigmaRes`), `season` (12 monthly factors), `payout` (how claims are paid over time), `perils` (list of peril ids) |
 | `productOrder` | order of products in menus (optional) |
 | `perils` | weather and catastrophe perils: `meanPP`, `sigma`, `zq`, monthly `prob`, naming |
-| `appetite`, `reins`, `invest` | underwriting appetite options, reinsurance options and pricing, investment strategies |
-| `solvency`, `scoring` | PRA thresholds, game-over rule |
+| `appetite`, `reins`, `invest` | underwriting appetite options (`vol`, `cost` multipliers), reinsurance options and pricing, investment strategies (`spread`, `vol`, `riskCharge`, plus `crash` and `crashProb`: the size and monthly chance of a market crash, 0 for none) |
+| `handling` | claims-handling lever: `leakMax`, `leakSlope` (claims leakage when under-spending), `laeExp` (extra loss-adjustment cost), `retPerStep` (retention gain) |
+| `marketing` | `maxLift`, `slope`: diminishing returns on marketing spend |
+| `valuation` | `growthWeight`, `growthClamp`: how much 12-month policy growth lifts the price-to-book ratio |
+| `equityRaise` | `cost`, `delay` (months before cash arrives), `baseDiscount`, `discountSlope`, `discountRefCov`, `maxDiscount`, `cooldown` (months) |
+| `fca` | conduct score: `startScore`, `decay`, `fairValueFloor` and `fairValueWeight` (thin loss ratio), `handlingFloor` and `handlingWeight` (under-spent handling), `reviewScore` and `reviewCostPM`, `enforceScore` and `enforceProb`, `scoreAfterFine`, fine and redress sizes, operational incident chance and size |
+| `solvency`, `scoring` | PRA thresholds; game-over rule; `scoring.terms` (game lengths offered, years), `defaultTerm`, `grades` (annualised return thresholds, highest first), `belowGrade` |
+| peril `zmax` | caps the severity draw (in standard deviations) so one catastrophe cannot dominate |
+
+`version` is the profile's data version. Raise it when a change would make old saves invalid; saves with a different version are discarded.
 
 Product keys become screen names, so they cannot be `overview`, `claims`, `reins`, `invest`, `finance`, `risk`, `past`, `help` or `board`.
 
@@ -43,7 +51,7 @@ Public sources are enough for a credible version: the annual report (premiums by
 3. Reserves: tune `payout` until opening reserves match the balance sheet.
 4. Capital: tune `equity0` and `sigmaPrem` / `sigmaRes` until the opening coverage matches the SFCR.
 5. Reinsurance: set the real quota share and catastrophe layers in `reins`.
-Check with `node tests/run-tests.js --profile=<name>` and `node tests/sweep.js --profile=<name>`.
+Check with `node tests/run-tests.js --profile=<name>` and `node tests/sweep.js --profile=<name>`. For the game to feel right, aim for a do-nothing player earning a modest return (the default profile targets about +30% over 10 years) with tight appetite and high handling spend only slightly better.
 
 ## Confidentiality
 Everything in `js/profiles/` is shipped to the browser. On a public GitHub Pages site it is public. For non-public figures keep the profile in a private repository or local copy, or scale and disguise the numbers.

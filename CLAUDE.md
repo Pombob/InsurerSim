@@ -27,8 +27,8 @@ A static browser simulation of a UK general insurer. Plain HTML, CSS and classic
 8. **After any behaviour change:** run `node tests/run-all.js`, run `node tests/sweep.js`, update `docs/DECISIONS.md` (decisions made, open questions), and say in your summary what moved.
 9. Keep wording original and in British English. Don't copy text, code or design from other simulators.
 
-## Calibration targets (default profile)
-Combined ratio about 100% on default settings, annual profit about £30-40m, opening Solvency UK coverage about 175%, default play rarely ends in game over, reckless play often does. Known balance issues are listed in `docs/DECISIONS.md`.
+## Calibration targets (default profile, v0.3)
+Opening Solvency UK coverage about 175%, combined ratio about 101-103% over a long run, profit about £20-30m a year. A player who changes nothing earns about +30% total shareholder return over 10 years (about +7% over 5) with about 4% game overs. Reckless play (price cuts, broad appetite, big dividends, growth assets without capital) often ends in failure. No single lever should beat default by much more than 20 points. `tests/run-tests.js` has a guard for the do-nothing return. Open balance issues are in `docs/DECISIONS.md`. The playtest bots (`tests/playthrough.js`, `tests/search.js`) are described in `docs/PLAYTEST-v0.2.md`.
 
 ## Known simplifications
 Premiums ex-IPT; symmetrical tax; equity rolled forward with invested assets as the balancing item (no double-entry ledger); cut-down standard-formula SCR; catastrophe events are drawn per product, so two products sharing a peril are not yet correlated; the leaderboard is local to the browser.

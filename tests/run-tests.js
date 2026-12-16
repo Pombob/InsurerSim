@@ -119,6 +119,15 @@ if (process.argv.includes('--check')) {
   for (let i = 0; i < 70; i++) E.step(open_);
   ok(!open_.over, 'a game with term 0 is open-ended');
 
+  // Calibration guard (default profile): a player who changes nothing should earn a modest return over 10 years
+  if (isDefault) {
+    const rs = []; let gameOvers = 0;
+    for (let seed = 1; seed <= 30; seed++) { const g = runGame(seed, 120); rs.push(E.tsr(g)); if (g.over && !g.over.completed) gameOvers++; }
+    const mtsr = mean(rs);
+    ok(mtsr > 0.10 && mtsr < 0.60, 'do-nothing play averages a modest 10-year return (' + pct(mtsr, 0) + ', target about 30%)');
+    ok(gameOvers <= 5, 'do-nothing play rarely ends in game over (' + gameOvers + ' of 30)');
+  }
+
   // FCA: starving claims handling gets you fined; ordinary play does not
   let finedLow = 0, finedBase = 0;
   for (let seed = 1; seed <= 10; seed++) {
