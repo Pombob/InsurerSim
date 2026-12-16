@@ -78,7 +78,7 @@
     const mkt = cfg.mktBase * pol.marketing * 12 * 1e6 / P.policies;
     return (cost + oh + acq + mkt) / (1 - cfg.levy);
   }
-  const reinWindow = (s) => s.t === 0 || s.date.m === 11;
+  const reinWindow = (s) => E.reinWindowOpen(s);
   const cohortRes = (s, k) => s.cohorts[k].reduce((a, c) => a + c.booked - c.paid, 0);
 
   /* ---------- alerts for "On your desk" ---------- */
@@ -388,7 +388,7 @@
   function renderAll(keepScroll) { renderNav(); renderRun(); renderView(keepScroll); }
 
   /* ---------- running ---------- */
-  function monthsFor(mode) { const m = app.s.date.m; return mode === '1' ? 1 : mode === 'q' ? 3 - (m % 3) : 12 - m; }
+  function monthsFor(mode) { return E.runMonths(app.s, mode); }
   function recordIfOver() {
     const s = app.s;
     if (s.over && !s.recorded) { s.recorded = true; St.addPast(E.summary(s)); }
@@ -408,7 +408,7 @@
     St.saveCurrent(s);
     renderAll(true);
     if (s.over) { stop(endTitle(s) + '.'); renderView(true); return; }
-    if (app.left <= 0) { stop(app.status + ' Run complete.'); return; }
+    if (app.left <= 0) { stop(app.status + (s.date.m === 11 ? ' Paused for the reinsurance renewal window: terms chosen now start on 1 January.' : ' Run complete.')); return; }
     app.timer = setTimeout(tick, app.speed);
   }
   function run() { if (app.running || app.s.over) return; app.left = monthsFor(app.mode); app.running = true; renderRun(); tick(); }

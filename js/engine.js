@@ -99,6 +99,21 @@
       return rec;
     },
 
+    /** Is the reinsurance renewal window open? At the very start, and while December is the next month to play. */
+    reinWindowOpen(s) { return s.t === 0 || s.date.m === 11; },
+
+    /**
+     * How many months a run should cover. mode: '1' next month, 'q' to quarter end, 'y' to year end.
+     * A run that would carry on through December stops with December still to play, so the reinsurance window is never skipped.
+     */
+    runMonths(s, mode) {
+      const m = s.date.m;
+      let n = mode === '1' ? 1 : mode === 'q' ? 3 - (m % 3) : 12 - m;
+      if (m < 11 && m + n > 11) n = 11 - m;
+      if (s.term > 0) n = Math.min(n, s.term - s.t);
+      return Math.max(1, n);
+    },
+
     /** Total shareholder return since the start of the game. */
     tsr(s) { return (s.fin.price + s.fin.cumDivPS) / s.fin.price0 - 1; },
 

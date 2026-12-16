@@ -105,6 +105,21 @@ if (process.argv.includes('--check')) {
   ok(rg.fin.shares === rc.fin.shares && rg.fin.equity === rc.fin.equity, 'a save made while a raise is pending continues identically');
   ok(!E.raiseCapital(rg, 50).ok, 'the cooldown stops an immediate second raise');
 
+  // The reinsurance renewal window is never skipped: runs stop with December still to play
+  {
+    const wg = E.newGame(2, 0);
+    let paused = 0, n0 = 0;
+    for (let guard = 0; guard < 40 && n0 < 36 && !wg.over; guard++) {
+      const mode = guard % 2 ? 'q' : 'y', n = E.runMonths(wg, mode);
+      for (let i = 0; i < n && !wg.over; i++) { E.step(wg); n0++; }
+      if (wg.date.m === 11) { paused++; ok(E.reinWindowOpen(wg), 'the run stopped with the reinsurance window open (' + wg.date.y + ')'); }
+    }
+    ok(paused >= 3, 'three years of mixed quarter and year runs each stop in December (' + paused + ' stops)');
+    const jan = E.newGame(2, 0);
+    ok(E.runMonths(jan, 'y') === 11, 'a year run from January stops with December to play');
+    ok(E.runMonths(E.newGame(2, 5), 'y') === 11, 'a year run is shortened to 11 months in a 5-year game');
+  }
+
   // Fixed game term: a 5-year game stops after 60 months with a scorecard; 0 means open-ended (test tools)
   const tg = E.newGame(4, 5);
   let tn = 0; while (!tg.over && tn < 200) { E.step(tg); tn++; }
