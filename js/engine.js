@@ -30,10 +30,12 @@
   const Engine = {
     ORDER, MONTHS, label,
 
-    newGame(seed) {
+    /** Start a game. termYears: game length in years (the profile offers 5 or 10); 0 means open-ended, which the test tools use. */
+    newGame(seed, termYears) {
       if (seed === undefined || seed === null) seed = Math.floor(Math.random() * 2147483647);
+      if (termYears === undefined || termYears === null) termYears = C.scoring.defaultTerm;
       const s = {
-        version: C.version, profile: C.profileName, seed, rng: R.make(seed), t: 0,
+        version: C.version, profile: C.profileName, seed, rng: R.make(seed), t: 0, term: Math.round(Number(termYears) * 12) || 0,
         date: { y: C.start.year, m: C.start.month },
         policy: defaultPolicy(), over: null, log: [], history: [], last: null,
         started: new Date().toISOString(),
@@ -49,6 +51,7 @@
       if (s.over) return null;
       const ctx = { notes: [] };
       if (s.pendingRaise && s.t >= s.pendingRaise.due) { // the announced equity raise completes
+        s.raises = (s.raises || 0) + 1;
         const pr = s.pendingRaise, f = s.fin, issue = f.price * (1 - pr.disc), net = pr.amount * (1 - C.equityRaise.cost);
         f.shares += pr.amount / issue;
         f.equity += net;
@@ -90,6 +93,9 @@
 
       s.t += 1;
       s.date.m += 1; if (s.date.m > 11) { s.date.m = 0; s.date.y += 1; }
+      if (!s.over && s.term > 0 && s.t >= s.term) {
+        s.over = { completed: true, reason: 'Term complete', detail: 'Your ' + (s.term / 12) + '-year term as chief executive has ended.' };
+      }
       return rec;
     },
 
@@ -128,10 +134,35 @@
     summary(s) {
       const f = s.fin;
       return {
-        seed: s.seed, profile: s.profile || 'default', started: s.started, months: s.t, end: label(s.date),
+        seed: s.seed, profile: s.profile || 'default', started: s.started, months: s.t, end: label(s.date), term: s.term / 12,
         tsr: Engine.tsr(s), price: f.price, price0: f.price0, equity: f.equity, cov: s.cap.cov,
-        cumDivPS: f.cumDivPS, over: s.over ? s.over.reason : null,
+        cumDivPS: f.cumDivPS, completed: !!(s.over && s.over.completed), over: s.over && !s.over.completed ? s.over.reason : null,
         profit: s.history.reduce((a, h) => a + h.profit, 0),
+      };
+    },
+
+    /** End-of-game report: headline return, grade and the year-by-year story. */
+    scorecard(s) {
+      const H = s.history, f = s.fin, n = Math.max(1, H.length), tsr = Engine.tsr(s);
+      const annual = Math.pow(Math.max(0.0001, 1 + tsr), 12 / n) - 1;
+      const failed = !!(s.over && !s.over.completed);
+      let grade = C.scoring.belowGrade;
+      C.scoring.grades.some((g) => { if (annual >= g[0]) { grade = g[1]; return true; } return false; });
+      if (failed) grade = 'Game over';
+      const years = [];
+      for (let y = 0; y * 12 < H.length; y++) {
+        const h = H.slice(y * 12, y * 12 + 12), sum = (fn) => h.reduce((a, x) => a + fn(x), 0), nep = sum((x) => x.nep);
+        const eq0 = y === 0 ? C.equity0 : H[y * 12 - 1].equity;
+        years.push({ year: h[0].y, profit: sum((x) => x.profit), cr: nep > 0 ? sum((x) => x.cr * x.nep) / nep : 0, roe: sum((x) => x.profit) / eq0, div: sum((x) => x.div), cov: h[h.length - 1].cov, months: h.length });
+      }
+      const nepAll = H.reduce((a, x) => a + x.nep, 0);
+      const best = years.reduce((a, y) => (!a || y.profit > a.profit ? y : a), null), worst = years.reduce((a, y) => (!a || y.profit < a.profit ? y : a), null);
+      return {
+        months: H.length, tsr, annual, grade, failed, completed: !!(s.over && s.over.completed), price: f.price, price0: f.price0, divPS: f.cumDivPS,
+        profit: H.reduce((a, x) => a + x.profit, 0), avgCR: nepAll > 0 ? H.reduce((a, x) => a + x.cr * x.nep, 0) / nepAll : 0,
+        avgROE: years.length ? years.reduce((a, y) => a + y.roe, 0) / years.length : 0, minCov: H.reduce((a, x) => Math.min(a, x.cov), 9),
+        amberMonths: H.filter((x) => x.cov < C.solvency.amber).length, raises: s.raises || 0, fines: s.reg.fines, incidents: s.reg.incidents,
+        best, worst, years,
       };
     },
   };

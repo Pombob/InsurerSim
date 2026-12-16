@@ -97,6 +97,31 @@
     return out.slice(0, 4);
   }
 
+  /* ---------- end of game, and choosing a term ---------- */
+  const termYears = (s) => (s.term ? s.term / 12 : 0);
+  const endTitle = (s) => (s.over.completed ? 'Term complete' : 'Game over: ' + s.over.reason);
+
+  function termChooser(s) {
+    if (s.t > 0) return '';
+    const cur = termYears(s);
+    return '<div class="panel"><div class="eyebrow">Before you start</div><h2>How long is your term?</h2><p class="muted">A fixed term gives the game a finish line and a final scorecard. Choose before the first month closes.</p><div class="termpick">' +
+      C.scoring.terms.map((y) => '<button class="btn' + (y === cur ? ' btn-primary' : '') + '" data-term="' + y + '">' + y + ' years' + (y === cur ? ' ✓' : '') + '</button>').join(' ') + '</div></div>';
+  }
+
+  function scorecard(s) {
+    const c = E.scorecard(s), failed = c.failed;
+    const yrs = c.years.map((y) => '<tr><td>' + y.year + '</td><td>' + money(y.profit) + '</td><td>' + pct(y.cr) + '</td><td>' + pct(y.roe, 0) + '</td><td>' + money(y.div) + '</td><td>' + pct(y.cov, 0) + '</td></tr>').join('');
+    return '<div class="banner"><b>' + endTitle(s) + '.</b> ' + s.over.detail + ' Final total shareholder return: <b>' + signed(c.tsr * 100) + '%</b> (' + signed(c.annual * 100) + '% a year). Start a new game from the top right.</div>' +
+      '<div class="panel"><div class="head"><div><div class="eyebrow">Final scorecard</div><h1>' + c.grade + '</h1></div></div>' +
+      '<div class="grid g4">' +
+      '<div class="kpi"><div class="l">Total return</div><div class="v">' + signed(c.tsr * 100) + '%</div><div class="n">' + signed(c.annual * 100) + '% a year over ' + f1(c.months / 12, 1) + ' years</div></div>' +
+      '<div class="kpi"><div class="l">Share price</div><div class="v">£' + f1(c.price, 2) + '</div><div class="n">from £' + f1(c.price0, 2) + ', plus £' + f1(c.divPS, 2) + ' a share in dividends</div></div>' +
+      '<div class="kpi"><div class="l">Average combined ratio</div><div class="v">' + pct(c.avgCR) + '</div><div class="n">Average return on equity ' + pct(c.avgROE, 0) + '</div></div>' +
+      '<div class="kpi"><div class="l">Lowest solvency coverage</div><div class="v">' + pct(c.minCov, 0) + '</div><div class="n">' + c.amberMonths + ' month' + (c.amberMonths === 1 ? '' : 's') + ' below the PRA amber line</div></div></div>' +
+      '<p class="muted small" style="margin-top:12px">' + c.raises + ' equity raise' + (c.raises === 1 ? '' : 's') + ' · ' + money(c.fines) + ' of FCA fines · ' + c.incidents + ' operational incident' + (c.incidents === 1 ? '' : 's') + (c.best && c.worst ? ' · best year ' + c.best.year + ' (' + money(c.best.profit) + '), worst ' + c.worst.year + ' (' + money(c.worst.profit) + ')' : '') + '</p>' +
+      '<div class="table-wrap"><table><tr><th>Year</th><th>Profit</th><th>Combined ratio</th><th>Return on equity</th><th>Dividends</th><th>Coverage at year end</th></tr>' + yrs + '</table></div></div>';
+  }
+
   /* ---------- views ---------- */
   const views = {};
 
@@ -107,7 +132,7 @@
     const gwpAnn = ttm.length ? at.gwp * 12 / ttm.length : open;
     const a = s.rein.active, cap = s.cap;
     const last24 = rows.slice(-24);
-    const over = s.over ? '<div class="banner"><b>Game over: ' + s.over.reason + '.</b> ' + s.over.detail + ' Final total shareholder return: <b>' + signed(E.tsr(s) * 100) + '%</b>. Start a new game from the top right.</div>' : '';
+    const over = s.over ? scorecard(s) : termChooser(s);
     const L1 = s.last ? s.last.detail : null;
     const closeRows = L1 ? [
       ['Net earned premium', L1.fin.nep], ['Net claims incurred', -L1.fin.netInc], ['Expenses (net of commission)', -L1.fin.expenses], ['Reinsurance costs', -L1.fin.reinsCost],
@@ -314,22 +339,27 @@
   views.past = function (s) {
     const list = St.past().slice().reverse();
     return '<div class="panel"><div class="eyebrow">Review</div><h1>Past games</h1>' + (list.length
-      ? '<div class="table-wrap"><table><tr><th>Finished</th><th>Seed</th><th>Months</th><th>Total return</th><th>Final price</th><th>Coverage</th><th>Outcome</th></tr>' +
-        list.map((p) => '<tr><td>' + p.end + '</td><td>' + p.seed + '</td><td>' + p.months + '</td><td>' + signed(p.tsr * 100) + '%</td><td>£' + f1(p.price, 2) + '</td><td>' + pct(p.cov, 0) + '</td><td>' + (p.over || 'Retired') + '</td></tr>').join('') + '</table></div>'
+      ? '<div class="table-wrap"><table><tr><th>Finished</th><th>Seed</th><th>Term</th><th>Months</th><th>Total return</th><th>Final price</th><th>Coverage</th><th>Outcome</th></tr>' +
+        list.map((p) => '<tr><td>' + p.end + '</td><td>' + p.seed + '</td><td>' + (p.term ? p.term + ' yr' : '—') + '</td><td>' + p.months + '</td><td>' + signed(p.tsr * 100) + '%</td><td>£' + f1(p.price, 2) + '</td><td>' + pct(p.cov, 0) + '</td><td>' + (p.over || (p.completed ? 'Term complete' : 'Retired')) + '</td></tr>').join('') + '</table></div>'
       : '<p class="muted">No finished games yet. Starting a new game records the one you are leaving.</p>') + '</div>';
   };
 
   views.board = function (s) {
-    const rows = St.leaderboard(s.t >= 12 ? Object.assign(E.summary(s), { end: E.label(s.date) + ' (current)' }) : null);
-    return '<div class="panel"><div class="eyebrow">Review</div><h1>Leaderboard</h1><p class="muted">Ranked by total shareholder return (share price change plus dividends). Games of at least 12 months count. Scores are stored in this browser only.</p>' + (rows.length
-      ? '<table><tr><th>#</th><th>Game</th><th>Months</th><th>Total return</th><th>Outcome</th></tr>' + rows.map((r, i) => '<tr><td>' + (i + 1) + '</td><td>' + (r.current ? 'This game' : 'Seed ' + r.seed) + '</td><td>' + r.months + '</td><td>' + signed(r.tsr * 100) + '%</td><td>' + (r.over || (r.current ? 'In progress' : 'Retired')) + '</td></tr>').join('') + '</table>'
-      : '<p class="muted">Play at least 12 months to appear here.</p>') + '</div>';
+    const board = (term) => {
+      const cur = termYears(s) === term && s.t >= 12 ? Object.assign(E.summary(s), { end: E.label(s.date) + ' (current)' }) : null;
+      const rows = St.leaderboard(term, cur);
+      return '<h2>' + term + '-year games</h2>' + (rows.length
+        ? '<table><tr><th>#</th><th>Game</th><th>Months</th><th>Total return</th><th>Outcome</th></tr>' + rows.map((r, i) => '<tr><td>' + (i + 1) + '</td><td>' + (r.current ? 'This game' : 'Seed ' + r.seed) + '</td><td>' + r.months + '</td><td>' + signed(r.tsr * 100) + '%</td><td>' + (r.over || (r.completed ? 'Term complete' : 'In progress')) + '</td></tr>').join('') + '</table>'
+        : '<p class="muted">No finished ' + term + '-year games yet.</p>');
+    };
+    return '<div class="panel"><div class="eyebrow">Review</div><h1>Leaderboard</h1><p class="muted">Ranked by total shareholder return (share price change plus dividends). Each game length has its own table because a longer term is not comparable. Only completed terms and game overs count; abandoned games do not. Scores are stored in this browser only.</p>' +
+      C.scoring.terms.map(board).join('') + '</div>';
   };
 
   views.help = function () {
     return '<div class="panel"><div class="eyebrow">Review</div><h1>How to play</h1>' +
-      '<p>You run <b>' + C.company.name + '</b>, a UK general insurer selling ' + KEYS.map((k) => C.products[k].name.toLowerCase()).join(' and ') + ' insurance, mostly through price-comparison websites. Each month the market moves, customers shop around, claims arrive, and your finances and capital update. Your goal is the best total shareholder return without breaching regulatory capital.</p>' +
-      '<h2>Each month</h2><ul><li><b>Price</b> against the market. Cheap wins customers but risks losses; dear loses them.</li><li><b>Claims</b> arrive, and are paid over months or years. Reserves are best estimates that can prove wrong.</li>' + (C.hasPerils ? '<li><b>Weather</b> hits property books (' + KEYS.filter((k) => C.products[k].perils.length).map((k) => C.products[k].name.toLowerCase()).join(', ') + '), mostly Oct to Mar.</li>' : '') + '<li><b>Reinsurance</b> is set once a year in the December renewal window.</li><li><b>Capital</b> is checked against a Solvency UK style requirement.</li></ul>' +
+      '<p>You run <b>' + C.company.name + '</b>, a UK general insurer selling ' + KEYS.map((k) => C.products[k].name.toLowerCase()).join(' and ') + ' insurance, mostly through price-comparison websites. Each month the market moves, customers shop around, claims arrive, and your finances and capital update. Your goal is the best total shareholder return without breaching regulatory capital. You choose a fixed term (' + C.scoring.terms.join(' or ') + ' years) before you start, and a final scorecard grades the result.</p>' +
+      '<h2>Each month</h2><ul><li><b>Price</b> against the market. Cheap wins customers but risks losses; dear loses them.</li><li><b>Claims</b> arrive, and are paid over months or years. Reserves are best estimates that can prove wrong.</li>' + (C.hasPerils ? '<li><b>Weather</b> hits property books (' + KEYS.filter((k) => C.products[k].perils.length).map((k) => C.products[k].name.toLowerCase()).join(', ') + '), mostly Oct to Mar.</li>' : '') + '<li><b>Reinsurance</b> is set once a year in the December renewal window.</li><li><b>Capital</b> is checked against a Solvency UK style requirement, and raising equity takes ' + C.equityRaise.delay + ' months.</li></ul>' +
       '<h2>Things worth knowing</h2><ul><li>The market runs in <b>cycles</b>: soft markets squeeze everyone, hard markets reward discipline.</li><li><b>Claims inflation</b> hits you before competitors reprice. Price ahead of it.</li><li>Cheap prices attract <b>adverse selection</b>, with worse risks on average.</li><li>The FCA bans <b>price walking</b>, so renewal prices equal new-business prices.</li><li>Reserves for recent months are estimates. Adverse development shows up in later months.</li><li>The PRA blocks dividends below ' + pct(C.solvency.amber, 0) + ' coverage and takes control if you stay below ' + pct(C.solvency.resolution, 0) + ' for two months.</li></ul>' +
       '<h2>Simplifications</h2><p class="muted">This is a learning prototype. Premiums are ex-IPT, tax is symmetrical, equity is rolled forward from profit with investments as the balancing item, and the SCR uses a cut-down standard formula. It is not an actuarial or regulatory model.</p>' +
       '<h2>Saving</h2><p class="muted">Your game saves automatically in this browser after every month. Use “Export run” to download the data as JSON.</p></div>';
@@ -343,8 +373,8 @@
     $('#nav').innerHTML = NAV.map((g) => '<span class="grp">' + g[0] + '</span>' + g[1].map((n) => '<a href="#/' + n[0] + '" class="' + (app.view === n[0] ? 'on' : '') + '">' + n[1] + '</a>').join('')).join('');
   }
   function renderRun() {
-    const s = app.s, yr = s.date.y - C.start.year + 1, q = Math.floor(s.date.m / 3) + 1;
-    $('#runbar').innerHTML = '<div class="when"><b>Year ' + yr + ' · Q' + q + '</b><span class="muted small">' + E.label(s.date) + '</span></div>' +
+    const s = app.s, ty = termYears(s), yr = Math.min(s.date.y - C.start.year + 1, ty || 999), q = Math.floor(s.date.m / 3) + 1;
+    $('#runbar').innerHTML = '<div class="when"><b>' + (s.over && s.over.completed ? 'Term complete · ' + ty + ' years' : 'Year ' + yr + (ty ? ' of ' + ty : '') + ' · Q' + q) + '</b><span class="muted small">' + E.label(s.date) + '</span></div>' +
       '<button class="btn" id="btn-pause"' + (app.running ? '' : ' disabled') + '>❚❚ Pause</button>' +
       '<select id="mode" aria-label="How far to run"><option value="1"' + (app.mode === '1' ? ' selected' : '') + '>Next month</option><option value="q"' + (app.mode === 'q' ? ' selected' : '') + '>To quarter end</option><option value="y"' + (app.mode === 'y' ? ' selected' : '') + '>To year end</option></select>' +
       '<button class="btn btn-primary" id="btn-run"' + (app.running || s.over ? ' disabled' : '') + '>▶ Run</button><div class="status">' + app.status + '</div>';
@@ -371,13 +401,13 @@
   function tick() {
     if (!app.running) return;
     const s = app.s;
-    if (s.over) { stop('Game over: ' + s.over.reason + '.'); return; }
+    if (s.over) { stop(endTitle(s) + '.'); return; }
     const rec = E.step(s);
     app.left -= 1;
     app.status = 'Closed ' + rec.label + ': profit ' + money(rec.profit) + ', combined ratio ' + pct(rec.cr, 0) + '.';
     St.saveCurrent(s);
     renderAll(true);
-    if (s.over) { stop('Game over: ' + s.over.reason + '.'); renderView(true); return; }
+    if (s.over) { stop(endTitle(s) + '.'); renderView(true); return; }
     if (app.left <= 0) { stop(app.status + ' Run complete.'); return; }
     app.timer = setTimeout(tick, app.speed);
   }
@@ -388,7 +418,7 @@
     if (confirmFirst && s && s.t > 0 && !s.over && !window.confirm('Start a new game? Your current game will be saved to Past games.')) return;
     if (s && s.t > 0 && !s.recorded) { s.recorded = true; St.addPast(E.summary(s)); }
     stop();
-    app.s = E.newGame();
+    app.s = E.newGame(undefined, St.termPref());
     app.status = 'New game. Set your policy, then run a quarter.';
     St.saveCurrent(app.s);
     location.hash = '#/overview'; app.view = 'overview';
@@ -424,12 +454,16 @@
   document.addEventListener('click', (e) => {
     const t = e.target.closest ? e.target.closest('button') : null;
     if (!t) { const m = $('#settings-menu'); if (m && !e.target.closest('.menu')) m.hidden = true; return; }
-    if (t.id === 'btn-run') run();
+    if (t.dataset && t.dataset.term) {
+      const y = parseInt(t.dataset.term, 10);
+      if (app.s.t === 0 && C.scoring.terms.indexOf(y) >= 0) { app.s.term = y * 12; St.setTermPref(y); St.saveCurrent(app.s); renderAll(true); }
+    }
+    else if (t.id === 'btn-run') run();
     else if (t.id === 'btn-pause') { stop('Paused.'); renderView(true); }
     else if (t.id === 'btn-new') newGame(true);
     else if (t.id === 'btn-export') St.exportRun(app.s);
     else if (t.id === 'btn-settings') { const m = $('#settings-menu'); m.hidden = !m.hidden; t.setAttribute('aria-expanded', String(!m.hidden)); }
-    else if (t.id === 'btn-clear') { if (window.confirm('Erase the saved game, past games and leaderboard in this browser?')) { St.clearAll(); stop(); app.s = E.newGame(); St.saveCurrent(app.s); app.status = 'All saved data erased. New game started.'; renderAll(false); } }
+    else if (t.id === 'btn-clear') { if (window.confirm('Erase the saved game, past games and leaderboard in this browser?')) { St.clearAll(); stop(); app.s = E.newGame(undefined, St.termPref()); St.saveCurrent(app.s); app.status = 'All saved data erased. New game started.'; renderAll(false); } }
     else if (t.id === 'btn-raise') { const v = parseFloat($('#raise-amt').value); if (v > 0) { const r = E.raiseCapital(app.s, v); St.saveCurrent(app.s); app.status = r.message; renderAll(true); } }
   });
   window.addEventListener('hashchange', route);
@@ -448,7 +482,7 @@
     initProfileMenu();
     app.s = St.loadCurrent();
     const resumed = !!app.s;
-    if (!app.s) { app.s = E.newGame(); St.saveCurrent(app.s); }
+    if (!app.s) { app.s = E.newGame(undefined, St.termPref()); St.saveCurrent(app.s); }
     if (C.profileMissing) app.status = 'Profile "' + C.profileMissing + '" was not found, so the default profile is loaded.';
     else if (resumed) app.status = 'Game resumed from your last session (' + E.label(app.s.date) + ').';
     app.speed = parseInt($('#speed').value, 10);

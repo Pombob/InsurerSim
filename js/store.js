@@ -4,7 +4,7 @@
   const NS = (root.InsurerSim = root.InsurerSim || {});
   // Saves are kept per profile; the default profile keeps the original key names so earlier saves still load.
   const sfx = () => (NS.Config.profileName === 'default' ? '' : '.' + NS.Config.profileName);
-  const K = { get cur() { return 'wrenfield.insurersim.v1.current' + sfx(); }, get past() { return 'wrenfield.insurersim.v1.past' + sfx(); } };
+  const K = { get cur() { return 'wrenfield.insurersim.v1.current' + sfx(); }, get past() { return 'wrenfield.insurersim.v1.past' + sfx(); }, settings: 'wrenfield.insurersim.v1.settings' };
 
   const read = (k) => { try { const v = root.localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } };
   const write = (k, v) => { try { root.localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
@@ -23,12 +23,19 @@
       list.push(summary);
       write(K.past, list.slice(-50));
     },
+    /** Game length (years) chosen for the next new game; remembered across games. */
+    termPref() {
+      const v = read(K.settings), t = v && v.term, terms = NS.Config.scoring.terms;
+      return terms.indexOf(t) >= 0 ? t : NS.Config.scoring.defaultTerm;
+    },
+    setTermPref(years) { write(K.settings, { term: years }); },
     clearAll() { Store.clearCurrent(); try { root.localStorage.removeItem(K.past); } catch (e) { /* ignore */ } },
 
-    leaderboard(current) {
+    /** Top scores for one game length. Only finished games count: a completed term or a game over (not games abandoned part-way). */
+    leaderboard(term, current) {
       const rows = Store.past().map((p) => Object.assign({ current: false }, p));
       if (current) rows.push(Object.assign({ current: true }, current));
-      return rows.filter((r) => r.months >= 12).sort((a, b) => b.tsr - a.tsr).slice(0, 10);
+      return rows.filter((r) => r.term === term && r.months >= 12 && (r.completed || r.over || r.current)).sort((a, b) => b.tsr - a.tsr).slice(0, 10);
     },
 
     exportRun(s) {

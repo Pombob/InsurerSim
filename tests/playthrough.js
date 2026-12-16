@@ -29,11 +29,11 @@ const ttmCR = (s) => { const h = s.history.slice(-12); if (h.length < 6) return 
 const setAll = (s, f, v) => KEYS.forEach((k) => { s.policy[k][f] = v; });
 const maxLim = C.reins.limOptions[C.reins.limOptions.length - 1], minLim = C.reins.limOptions[0];
 
-/** Raise equity when the meter turns red, like a nervous human would (cooldown 9 months). */
+/** Raise equity when the meter drops towards amber, like a careful human would. Funds take months to arrive, so it acts early (default trigger 125% coverage). */
 function rescue(s, st, target) {
-  if (s.cap.cov < Number(process.env.RESC || 1.12) && !s.pendingRaise && s.t - (st.lastRaise === undefined ? -99 : st.lastRaise) >= 9) {
+  if (s.cap.cov < Number(process.env.RESC || 1.25) && !s.pendingRaise) {
     const need = Math.max(30, (target * s.cap.scr - s.cap.own) / 0.97);
-    E.raiseCapital(s, Math.ceil(need / 10) * 10); st.lastRaise = s.t; st.raises = (st.raises || 0) + 1;
+    if (E.raiseCapital(s, Math.ceil(need / 10) * 10).ok) st.raises = (st.raises || 0) + 1;
   }
 }
 
@@ -124,7 +124,7 @@ const STYLES = {
 
 function play(styleName, seed, months) {
   const style = STYLES[styleName];
-  const s = E.newGame(seed), st = {};
+  const s = E.newGame(seed, 0), st = {};
   const events = [], ann = [];
   let amberM = 0, redM = 0, minCov = 9, divBlocked = 0, fines = 0, incidents = 0, selloffs = 0;
   for (let i = 0; i < months && !s.over; i++) {
@@ -149,7 +149,7 @@ function play(styleName, seed, months) {
       pol: KEYS.reduce((a, k) => a + h[h.length - 1].policies[k], 0), roe: sum((x) => x.profit) / h[0].equity });
   }
   const fin = s.fin;
-  return { style: styleName, seed, months: s.t, over: s.over ? s.over.reason : null, tsr: E.tsr(s), price: fin.price, price0: fin.price0, cumDivPS: fin.cumDivPS, equity: fin.equity,
+  return { style: styleName, seed, months: s.t, over: s.over && !s.over.completed ? s.over.reason : null, tsr: E.tsr(s), price: fin.price, price0: fin.price0, cumDivPS: fin.cumDivPS, equity: fin.equity,
     minCov, amberM, redM, divBlocked, fines, incidents, selloffs, raises: st.raises || 0, events, ann,
     priceSeries: H.map((h) => h.price), covSeries: H.map((h) => h.cov), gwpSeries: H.map((h) => h.gwp) };
 }

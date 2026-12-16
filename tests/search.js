@@ -9,13 +9,12 @@ let st = 12345; const rnd = () => { st = (st * 1664525 + 1013904223) >>> 0; retu
 const space = { price: [-4, -2, 0, 2, 4, 6, 8], appetite: ['tight', 'standard', 'broad'], marketing: [0.7, 1, 1.3], handling: [0.8, 1, 1.15, 1.3], invest: ['cautious', 'balanced', 'growth'],
   qs: C.reins.qsOptions, ret: C.reins.retOptions, lim: C.reins.limOptions, prudence: [0, 0.03, 0.06], dividend: [0, 10, 20] };
 function game(cfg, seed) {
-  const s = E.newGame(seed), p = s.policy;
+  const s = E.newGame(seed, 0), p = s.policy;
   KEYS.forEach((k) => { p[k].priceVsMkt = cfg.price; p[k].appetite = cfg.appetite; p[k].marketing = cfg.marketing; p[k].handling = cfg.handling; });
   p.invest = cfg.invest; p.reins = { qs: cfg.qs, ret: cfg.ret, lim: cfg.lim }; p.prudence = cfg.prudence;
-  let last = -99;
   for (let i = 0; i < MONTHS && !s.over; i++) {
     if (s.date.m % 3 === 2) p.dividendQ = (s.cap.cov > 1.6 ? cfg.dividend : 0);
-    if (s.cap.cov < Number(process.env.RESC || 1.12) && s.t - last >= 9 && !s.pendingRaise) { E.raiseCapital(s, Math.max(30, Math.ceil((1.45 * s.cap.scr - s.cap.own) / 0.97 / 10) * 10)); last = s.t; }
+    if (s.cap.cov < Number(process.env.RESC || 1.25) && !s.pendingRaise) E.raiseCapital(s, Math.max(30, Math.ceil((1.45 * s.cap.scr - s.cap.own) / 0.97 / 10) * 10));
     E.step(s);
   }
   return E.tsr(s) * 100;

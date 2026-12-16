@@ -10,7 +10,7 @@ const mean = (x) => x.reduce((p, q) => p + q, 0) / x.length;
 const isDefault = profile === 'default';
 
 function runGame(seed, months, tweak) {
-  const s = E.newGame(seed);
+  const s = E.newGame(seed, 0);
   if (tweak) tweak(s);
   for (let i = 0; i < months && !s.over; i++) E.step(s);
   return s;
@@ -38,7 +38,7 @@ if (process.argv.includes('--check')) {
   let fail = 0;
   const ok = (c, msg) => { if (!c) { fail++; console.error('FAIL [' + profile + ']:', msg); } else console.log('ok   [' + profile + ']:', msg); };
 
-  const s0 = E.newGame(1);
+  const s0 = E.newGame(1, 0);
   ok(s0.cap.cov > 1.4 && s0.cap.cov < 2.2, 'opening Solvency UK coverage is realistic (' + pct(s0.cap.cov, 0) + ')');
   ok(s0.fin.investments > 100, 'opening investments positive (£' + m1(s0.fin.investments) + 'm)');
   ok(C.keys.every((k) => s0.prod[k] && s0.policy[k] && s0.cohorts[k].length > 0), 'every product has state, policy and opening reserves (' + C.keys.join(', ') + ')');
@@ -75,7 +75,7 @@ if (process.argv.includes('--check')) {
   ok(mean(cheap) < mean(base), 'cutting price 12% below market lowers equity on average');
 
   // Reinsurance chosen in the December window takes effect on 1 January
-  const rs = E.newGame(3);
+  const rs = E.newGame(3, 0);
   for (let i = 0; i < 11; i++) E.step(rs);
   const newTerms = { qs: 0.3, ret: 40, lim: C.reins.limOptions[C.reins.limOptions.length - 1] };
   rs.policy.reins = newTerms;
@@ -105,6 +105,20 @@ if (process.argv.includes('--check')) {
   ok(rg.fin.shares === rc.fin.shares && rg.fin.equity === rc.fin.equity, 'a save made while a raise is pending continues identically');
   ok(!E.raiseCapital(rg, 50).ok, 'the cooldown stops an immediate second raise');
 
+  // Fixed game term: a 5-year game stops after 60 months with a scorecard; 0 means open-ended (test tools)
+  const tg = E.newGame(4, 5);
+  let tn = 0; while (!tg.over && tn < 200) { E.step(tg); tn++; }
+  ok(tn === 60 && tg.over && tg.over.completed, 'a 5-year game completes after exactly 60 months (' + tn + ')');
+  ok(E.step(tg) === null && tg.history.length === 60, 'no further months can be run after the term ends');
+  const sc = E.scorecard(tg);
+  ok(!sc.failed && sc.completed && sc.years.length === 5 && typeof sc.grade === 'string', 'the final scorecard covers five years and carries a grade (' + sc.grade + ', ' + pct(sc.annual) + ' a year)');
+  const tg10 = E.newGame(4, 10);
+  for (let i = 0; i < 119 && !tg10.over; i++) E.step(tg10);
+  ok(!tg10.over || !tg10.over.completed, 'a 10-year game is still running after 119 months');
+  const open_ = E.newGame(4, 0);
+  for (let i = 0; i < 70; i++) E.step(open_);
+  ok(!open_.over, 'a game with term 0 is open-ended');
+
   // FCA: starving claims handling gets you fined; ordinary play does not
   let finedLow = 0, finedBase = 0;
   for (let seed = 1; seed <= 10; seed++) {
@@ -121,12 +135,12 @@ if (process.argv.includes('--check')) {
       eachKey((k) => { s0b.policy[k].priceVsMkt = -15; s0b.policy[k].appetite = 'broad'; });
       s0b.policy.invest = 'growth'; s0b.policy.prudence = 0; s0b.policy.reins = { qs: 0, ret: 40, lim: C.reins.limOptions[0] };
     });
-    if (g.over) over++;
+    if (g.over && !g.over.completed) over++;
   }
   ok(over > 0, 'reckless play can trigger PRA intervention (' + over + ' of 20 games)');
   process.exit(fail ? 1 : 0);
 } else {
-  const s0 = E.newGame(1);
+  const s0 = E.newGame(1, 0);
   console.log('PROFILE', profile, '| products:', C.keys.join(', '), '| opening GWP £' + m1(C.openingGWP) + 'm');
   console.log('OPENING  cov', pct(s0.cap.cov, 0), ' SCR', m1(s0.cap.scr), ' own', m1(s0.cap.own), ' investments', m1(s0.fin.investments),
     ' grossRes', m1(s0.fin.grossRes), ' riRes', m1(s0.fin.riRes), ' upr', m1(s0.fin.upr), ' riUPR', m1(s0.fin.riUPR));

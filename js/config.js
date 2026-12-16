@@ -95,6 +95,7 @@
       if (!cfg[sec]) throw new Error('Profile "' + name + '" is missing the "' + sec + '" section (copy it from default.js).');
       sections[sec].forEach((f) => { if (typeof cfg[sec][f] !== 'number') throw new Error('Profile "' + name + '": ' + sec + '.' + f + ' must be a number.'); });
     });
+    if (!Array.isArray(cfg.scoring.terms) || !cfg.scoring.terms.length || cfg.scoring.terms.indexOf(cfg.scoring.defaultTerm) < 0) throw new Error('Profile "' + name + '": scoring.terms must list the game lengths in years and include scoring.defaultTerm.');
     Object.keys(cfg.invest).forEach((k) => {
       ['spread', 'vol', 'riskCharge', 'crash', 'crashProb'].forEach((f) => { if (typeof cfg.invest[k][f] !== 'number') throw new Error('Profile "' + name + '": invest.' + k + '.' + f + ' must be a number.'); });
     });

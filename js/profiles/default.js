@@ -130,6 +130,11 @@
       defaultTarget: 1.5,
     },
 
-    scoring: { gameOverMonthsBelow: 2 },
+    // terms = game lengths offered (years); the final grade uses annualised total shareholder return, highest threshold first.
+    scoring: {
+      gameOverMonthsBelow: 2,
+      terms: [5, 10], defaultTerm: 5,
+      grades: [[0.10, 'Outstanding'], [0.06, 'Strong'], [0.03, 'Solid'], [0, 'Modest']], belowGrade: 'Shareholders lost money',
+    },
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

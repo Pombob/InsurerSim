@@ -32,10 +32,10 @@ const SCENARIOS = {
 function run(tweak) {
   let eq = 0, tsr = 0, cov = 0, over = 0, profit = 0, minCov = 9;
   for (let seed = 1; seed <= SEEDS; seed++) {
-    const s = E.newGame(seed);
+    const s = E.newGame(seed, 0);
     tweak(s.policy);
     for (let i = 0; i < MONTHS && !s.over; i++) E.step(s);
-    eq += s.fin.equity; tsr += E.tsr(s); cov += s.cap.cov; if (s.over) over++;
+    eq += s.fin.equity; tsr += E.tsr(s); cov += s.cap.cov; if (s.over && !s.over.completed) over++;
     profit += s.history.reduce((a, h) => a + h.profit, 0) / (s.history.length / 12);
     minCov = Math.min(minCov, s.cap.cov);
   }
