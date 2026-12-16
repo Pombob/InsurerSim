@@ -30,9 +30,9 @@
     products: {
       motor: {
         key: 'motor', name: 'Motor',
-        // price0 (motor 545, home 321) was 560 / 330 at v0.2 and 552 / 325 at v0.3: market pricing sits about 2.7% closer to cost, so a player who changes nothing earns about +30% over 10 years
+        // price0 (motor 548, home 323) was 560 / 330 at v0.2 and 552 / 325 at v0.3: market pricing sits about 2.1% closer to cost, so a player who changes nothing earns about +30% over 10 years
         // (v0.4: weather now hardens the market and lifts the rating, so prices came down again).
-        policies0: 600000, price0: 545, ret0: 0.78, elNB: 6.0, elRet: 1.6,
+        policies0: 600000, price0: 548, ret0: 0.78, elNB: 6.0, elRet: 1.6,
         attrFreq: 0.075, attrSev: 4220, largeFreq: 0.0004, largeMean: 275000, largeSigma: 1.0,
         aggNoise: 0.035, lae: 0.065,
         inflMean: 0.05, inflVol: 0.028,
@@ -44,7 +44,7 @@
       },
       home: {
         key: 'home', name: 'Home',
-        policies0: 900000, price0: 321, ret0: 0.84, elNB: 4.0, elRet: 1.1,
+        policies0: 900000, price0: 323, ret0: 0.84, elNB: 4.0, elRet: 1.1,
         attrFreq: 0.12, attrSev: 1500, largeFreq: 0.0006, largeMean: 75000, largeSigma: 1.1,
         aggNoise: 0.03, lae: 0.08,
         inflMean: 0.04, inflVol: 0.025,
@@ -83,16 +83,16 @@
     // Weather perils hitting the home book. meanPP = mean loss per policy per event (£).
     perils: {
       wind: {
-        label: 'Windstorm', meanPP: 14, sigma: 1.25, zq: 2.35, zmax: 2.95, // zmax caps severity at about a 1-in-1000 event
+        label: 'Windstorm', meanPP: 14, sigma: 1.38, zq: 2.35, zmax: 2.95, // zmax caps severity at about a 1-in-1000 event
         prob: [0.09, 0.07, 0.06, 0.02, 0.01, 0.01, 0.01, 0.01, 0.03, 0.06, 0.08, 0.09],
         nameFormat: { prefix: 'Storm ', pool: ['Alder', 'Birch', 'Cedar', 'Dunnock', 'Elm', 'Fieldfare', 'Gorse', 'Hazel', 'Ivy', 'Juniper', 'Kestrel',
           'Linden', 'Maple', 'Nuthatch', 'Oak', 'Plover', 'Quince', 'Rowan', 'Sorrel', 'Thrush', 'Umber', 'Vervain', 'Willow', 'Yarrow', 'Zephyr'] },
       },
       flood: {
-        label: 'Flooding', meanPP: 22, sigma: 1.2, zq: 2.28, zmax: 2.88, // gross of Flood Re
+        label: 'Flooding', meanPP: 22, sigma: 1.33, zq: 2.28, zmax: 2.88, // gross of Flood Re
         // Flood Re: the share of eligible home flood losses ceded to the industry scheme. The market already prices in the standard level (index `default`);
         // ceding more costs extra premium, ceding less saves it, at (1 + load) times the expected loss moved.
-        scheme: { label: 'Flood Re', default: 2, load: 0.4, levels: [
+        scheme: { label: 'Flood Re', default: 2, load: 0.3, levels: [
           { label: 'Cede much less', cede: 0.10 }, { label: 'Cede less', cede: 0.22 }, { label: 'Standard', cede: 0.35 },
           { label: 'Cede more', cede: 0.48 }, { label: 'Cede much more', cede: 0.60 }] },
         prob: [0.07, 0.05, 0.04, 0.02, 0.01, 0.01, 0.01, 0.01, 0.02, 0.05, 0.07, 0.08],
@@ -128,7 +128,7 @@
       qsCommission: 0.175,
       rolBase: 0.045,
       retOptions: [15, 25, 40], retFactor: { 15: 1.45, 25: 1.0, 40: 0.72 },
-      limOptions: [100, 150, 200], limFactor: { 100: 1.0, 150: 0.9, 200: 0.82 },
+      limOptions: [0, 100, 150, 200], limFactor: { 0: 0, 100: 1.0, 150: 0.9, 200: 0.82 }, // a limit of 0 means no catastrophe cover at all
       qsOptions: [0, 0.1, 0.15, 0.2, 0.3, 0.4],
       qs0: 0.15, ret0: 25, lim0: 100,
     },
@@ -187,7 +187,7 @@
     scoring: {
       gameOverMonthsBelow: 2,
       terms: [5, 10], defaultTerm: 5,
-      grades: [[0.08, 'Outstanding'], [0.05, 'Strong'], [0.03, 'Solid'], [0, 'Modest']], belowGrade: 'Shareholders lost money',
+      grades: [[0.07, 'Outstanding'], [0.045, 'Strong'], [0.025, 'Solid'], [0, 'Modest']], belowGrade: 'Shareholders lost money',
     },
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
