@@ -145,6 +145,7 @@
     if (s.date.m === 0) queued.push('1 January: reinsurance terms reset.');
     if (s.pendingRaise) queued.push('Equity raise of £' + f1(s.pendingRaise.amount, 0) + 'm arrives in ' + Math.max(0, s.pendingRaise.due - s.t) + ' month(s).');
     return over +
+      '<div class="panel"><h2>On your desk</h2><div class="desk">' + alerts(s).map((x) => '<a class="' + x.cls + '" href="' + x.href + '"><b>' + x.t + '</b><span>' + x.b + '</span></a>').join('') + '</div></div>' +  
       '<div class="panel"><div class="head"><div><div class="eyebrow">' + C.company.name + '</div><h1>Insurer overview</h1><div class="muted">' + (L ? 'Latest close: ' + L.label : 'Opening position') + '</div></div>' +
       '<span class="pill ' + cap.status.key + '">' + cap.status.label + '</span></div>' +
       '<div class="grid g4">' +
@@ -164,7 +165,6 @@
       meter('Assets ÷ gross claims reserves', f1(f.investments / Math.max(1, f.grossRes), 1) + '×', f.investments / Math.max(1, f.grossRes) / 6, { note: 'Liquidity cushion for claims payments' }) +
       meter('FCA conduct risk score', f1(s.reg.fcaScore, 0) + ' / 100', s.reg.fcaScore / 100, { tone: s.reg.fcaScore > C.fca.enforceScore ? 'bad' : s.reg.fcaScore > C.fca.reviewScore - 10 ? 'warn' : '', tick: C.fca.enforceScore / 100, tickLabel: 'Enforcement risk', note: 'Fair value, complaints and claims handling' + (s.reg.review ? ' · FCA review open' : '') }) +
       '</div></div></div>' +
-      '<div class="panel"><h2>On your desk</h2><div class="desk">' + alerts(s).map((x) => '<a class="' + x.cls + '" href="' + x.href + '"><b>' + x.t + '</b><span>' + x.b + '</span></a>').join('') + '</div></div>' +
       '<div class="panel"><div class="head"><h2>Recent months</h2><span class="muted small">Independent scales · last ' + Math.min(24, rows.length) + ' months</span></div><div class="grid g3">' +
       spark(last24.map((r) => r.profit), 'Monthly profit after tax') + spark(last24.map((r) => r.cr), 'Monthly combined ratio', (v) => pct(v, 0)) +
       spark(last24.map((r) => KEYS.reduce((a, k) => a + r.policies[k], 0)), 'Policies in force', num) + spark(last24.map((r) => r.equity), 'Shareholders’ equity') +
