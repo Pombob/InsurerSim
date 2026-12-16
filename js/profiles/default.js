@@ -103,6 +103,10 @@
       growth: { label: 'Growth (credit + equities)', spread: 0.026, vol: 0.06, riskCharge: 0.24, crash: 0.16, crashProb: 0.012 },
     },
 
+    // Raising equity: announced now, funds arrive `delay` months later, issued at a discount that widens when coverage is weak.
+    // discount = min(maxDiscount, baseDiscount + discountSlope * max(0, discountRefCov - coverage at announcement)). `cost` is fees; `cooldown` = months between raises.
+    equityRaise: { cost: 0.03, delay: 3, baseDiscount: 0.05, discountSlope: 0.5, discountRefCov: 1.3, maxDiscount: 0.25, cooldown: 6 },
+
     solvency: {
       amber: 1.20, // dividends blocked below this
       red: 1.00, // recovery plan

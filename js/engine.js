@@ -48,6 +48,13 @@
     step(s) {
       if (s.over) return null;
       const ctx = { notes: [] };
+      if (s.pendingRaise && s.t >= s.pendingRaise.due) { // the announced equity raise completes
+        const pr = s.pendingRaise, f = s.fin, issue = f.price * (1 - pr.disc), net = pr.amount * (1 - C.equityRaise.cost);
+        f.shares += pr.amount / issue;
+        f.equity += net;
+        s.pendingRaise = null;
+        ctx.notes.push('Equity raise completed: £' + pr.amount.toFixed(0) + 'm at £' + issue.toFixed(2) + ' a share (' + (pr.disc * 100).toFixed(0) + '% below the market price), £' + net.toFixed(1) + 'm after costs.');
+      }
       if (s.date.m === 0) NS.modules.reinsurance.renew(s); // 1 January: new reinsurance terms start (also at game start)
       ORDER.forEach((id) => NS.modules[id].step(s, ctx));
 
@@ -89,16 +96,33 @@
     /** Total shareholder return since the start of the game. */
     tsr(s) { return (s.fin.price + s.fin.cumDivPS) / s.fin.price0 - 1; },
 
-    /** Raise new equity at the current share price (3% costs). */
+    /** Terms a raise would get today: discount (wider when coverage is weak), delay, costs and any cooldown or pending raise. */
+    raiseQuote(s) {
+      const q = C.equityRaise, cov = s.cap ? s.cap.cov : 1.7;
+      const since = s.lastRaise === undefined ? Infinity : s.t - s.lastRaise;
+      return {
+        disc: Math.min(q.maxDiscount, q.baseDiscount + q.discountSlope * Math.max(0, q.discountRefCov - cov)),
+        delay: q.delay, cost: q.cost, cov,
+        cooldownLeft: Math.max(0, q.cooldown - since),
+        pending: s.pendingRaise || null,
+      };
+    },
+
+    /**
+     * Announce a raise of new equity. It is not instant: the money arrives `delay` months later (see step), issued at a discount to the
+     * share price that widens when coverage is weak at the time of announcement. Returns { ok, message }.
+     */
     raiseCapital(s, amount) {
       amount = Math.max(0, Number(amount) || 0);
-      if (!amount) return;
-      const net = amount * 0.97;
-      s.fin.shares += amount / s.fin.price;
-      s.fin.equity += net;
-      s.fin.investments += net;
-      s.log.push({ t: s.t, label: label(s.date), text: 'Raised £' + amount.toFixed(0) + 'm of new equity (net £' + net.toFixed(1) + 'm after costs).' });
-      s.cap.own += net; s.cap.cov = s.cap.own / s.cap.scr;
+      if (!amount) return { ok: false, message: 'Enter an amount to raise.' };
+      if (s.over) return { ok: false, message: 'The game has ended.' };
+      const q = Engine.raiseQuote(s);
+      if (q.pending) return { ok: false, message: 'A raise of £' + q.pending.amount.toFixed(0) + 'm is already on its way.' };
+      if (q.cooldownLeft > 0) return { ok: false, message: 'Investors need time: you can raise again in ' + q.cooldownLeft + ' month' + (q.cooldownLeft > 1 ? 's' : '') + '.' };
+      s.pendingRaise = { amount, due: s.t + q.delay, disc: q.disc, announced: s.t };
+      s.lastRaise = s.t;
+      s.log.push({ t: s.t, label: label(s.date), text: 'Announced a £' + amount.toFixed(0) + 'm equity raise at a ' + (q.disc * 100).toFixed(0) + '% discount; funds arrive in ' + q.delay + ' months.' });
+      return { ok: true, message: 'Announced a £' + amount.toFixed(0) + 'm raise at a ' + (q.disc * 100).toFixed(0) + '% discount. Funds arrive in ' + q.delay + ' months.' };
     },
 
     summary(s) {

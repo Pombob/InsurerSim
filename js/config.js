@@ -88,7 +88,8 @@
       p.perils.forEach((pk) => { if (!cfg.perils || !cfg.perils[pk]) throw new Error('Product "' + k + '" uses unknown peril "' + pk + '".'); });
       p.pattern = buildPattern(p.payout.head, p.payout.len, p.payout.residual);
     });
-    const sections = { handling: ['leakMax', 'leakSlope', 'laeExp', 'retPerStep'], marketing: ['maxLift', 'slope'], valuation: ['growthWeight', 'growthClamp'] };
+    const sections = { handling: ['leakMax', 'leakSlope', 'laeExp', 'retPerStep'], marketing: ['maxLift', 'slope'], valuation: ['growthWeight', 'growthClamp'],
+      equityRaise: ['cost', 'delay', 'baseDiscount', 'discountSlope', 'discountRefCov', 'maxDiscount', 'cooldown'] };
     Object.keys(sections).forEach((sec) => {
       if (!cfg[sec]) throw new Error('Profile "' + name + '" is missing the "' + sec + '" section (copy it from default.js).');
       sections[sec].forEach((f) => { if (typeof cfg[sec][f] !== 'number') throw new Error('Profile "' + name + '": ' + sec + '.' + f + ' must be a number.'); });

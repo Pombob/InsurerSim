@@ -90,7 +90,7 @@
       if (ind > 1.06) out.push({ href: '#/' + k, cls: 'bad', t: cfg.name + ' price looks inadequate', b: 'Indicated cost is ' + pct(ind, 0) + ' of your premium before investment income. Consider raising price.' });
       else if (ind < 0.88) out.push({ href: '#/' + k, cls: 'good', t: cfg.name + ' margin is wide', b: 'Indicated cost is only ' + pct(ind, 0) + ' of premium. You could cut price to win share.' });
     });
-    if (s.cap.cov < s.policy.targetSolvency) out.push({ href: '#/risk', cls: 'bad', t: 'Solvency coverage is below your ' + pct(s.policy.targetSolvency, 0) + ' target', b: 'Currently ' + pct(s.cap.cov, 0) + '. Reinsure more, reduce risk or raise capital.' });
+    if (s.cap.cov < s.policy.targetSolvency) out.push({ href: '#/risk', cls: 'bad', t: 'Solvency coverage is below your ' + pct(s.policy.targetSolvency, 0) + ' target', b: 'Currently ' + pct(s.cap.cov, 0) + '. Reinsure more, reduce risk or raise capital (a raise takes ' + C.equityRaise.delay + ' months to arrive).' });
     if (s.reg.fcaScore > 50) out.push({ href: '#/risk', cls: 'bad', t: 'FCA conduct risk is elevated', b: 'Score ' + f1(s.reg.fcaScore, 0) + '/100. Check fair value and claims handling.' });
     KEYS.forEach((k) => { const r = s.market.infl[k].rate; if (r > C.products[k].inflMean + 0.02) out.push({ href: '#/' + k, cls: 'bad', t: C.products[k].name + ' claims inflation is running at ' + pct(r, 1), b: 'Competitors lag cost increases. Pricing ahead of the market protects margin.' }); });
     if (!out.length) out.push({ href: '#/finance', cls: 'good', t: 'Nothing urgent', b: 'Run the next quarter, or review finance and capital.' });
@@ -118,6 +118,7 @@
     const queued = [];
     if (qEnd && s.policy.dividendQ > 0) queued.push('Dividend of £' + f1(s.policy.dividendQ, 0) + 'm payable at this quarter end if solvency allows.');
     if (s.date.m === 0) queued.push('1 January: reinsurance terms reset.');
+    if (s.pendingRaise) queued.push('Equity raise of £' + f1(s.pendingRaise.amount, 0) + 'm arrives in ' + Math.max(0, s.pendingRaise.due - s.t) + ' month(s).');
     return over +
       '<div class="panel"><div class="head"><div><div class="eyebrow">' + C.company.name + '</div><h1>Insurer overview</h1><div class="muted">' + (L ? 'Latest close: ' + L.label : 'Opening position') + '</div></div>' +
       '<span class="pill ' + cap.status.key + '">' + cap.status.label + '</span></div>' +
@@ -252,6 +253,16 @@
       '<tr><td>Combined ratio (net)</td>' + cols.map((c) => '<td>' + (c.a.n ? pct(crOf(c.a)) : '—') + '</td>').join('') + '</tr></table></div>';
   }
 
+  function raiseBox(s) {
+    const q = E.raiseQuote(s), pr = q.pending, blocked = !!pr || q.cooldownLeft > 0 || !!s.over;
+    let note;
+    if (pr) note = 'Pending: £' + f1(pr.amount, 0) + 'm announced, arriving in ' + Math.max(0, pr.due - s.t) + ' month' + (pr.due - s.t === 1 ? '' : 's') + ' at a ' + pct(pr.disc, 0) + ' discount to the share price.';
+    else if (q.cooldownLeft > 0) note = 'You raised recently. Investors need ' + q.cooldownLeft + ' more month' + (q.cooldownLeft > 1 ? 's' : '') + ' before another raise.';
+    else note = 'Today’s terms: funds arrive in ' + q.delay + ' months, issued at a ' + pct(q.disc, 0) + ' discount to the share price (it widens when coverage is weak: coverage is ' + pct(q.cov, 0) + ' now), plus ' + pct(q.cost, 0) + ' costs. Raise before you are in trouble, not after.';
+    return '<label class="ctl"><span class="ctl-l">Raise new equity</span><span></span><input type="number" id="raise-amt" min="0" step="10" value="50"' + (blocked ? ' disabled' : '') + '><span class="hint">' + note + '</span></label>' +
+      '<button class="btn btn-primary" id="btn-raise"' + (blocked ? ' disabled' : '') + '>Announce equity raise</button>';
+  }
+
   views.finance = function (s) {
     const L = s.last, rows = s.history, f = s.fin;
     const cols = L ? [
@@ -271,8 +282,7 @@
       '<div class="panel"><h2>Capital decisions</h2>' +
       slider('dividendQ', 'Dividend per quarter', 0, 60, 5, 'm0', 'Paid at each quarter end if Solvency UK coverage is above ' + pct(C.solvency.amber, 0) + '. Shareholders like dividends, regulators like buffers.') +
       slider('targetSolvency', 'Your solvency target', 1.2, 2.2, 0.05, 'pc0', 'Your own risk appetite. The PRA expects you to stay well above 100%.') +
-      '<label class="ctl"><span class="ctl-l">Raise new equity</span><span></span><input type="number" id="raise-amt" min="0" step="10" value="50"><span class="hint">Issued at the current share price with 3% costs. Immediate.</span></label>' +
-      '<button class="btn btn-primary" id="btn-raise">Raise equity</button></div></div>';
+      raiseBox(s) + '</div></div>';
   };
 
   views.risk = function (s) {
@@ -420,7 +430,7 @@
     else if (t.id === 'btn-export') St.exportRun(app.s);
     else if (t.id === 'btn-settings') { const m = $('#settings-menu'); m.hidden = !m.hidden; t.setAttribute('aria-expanded', String(!m.hidden)); }
     else if (t.id === 'btn-clear') { if (window.confirm('Erase the saved game, past games and leaderboard in this browser?')) { St.clearAll(); stop(); app.s = E.newGame(); St.saveCurrent(app.s); app.status = 'All saved data erased. New game started.'; renderAll(false); } }
-    else if (t.id === 'btn-raise') { const v = parseFloat($('#raise-amt').value); if (v > 0) { E.raiseCapital(app.s, v); St.saveCurrent(app.s); app.status = 'Raised ' + money(v, 0) + ' of new equity.'; renderAll(true); } }
+    else if (t.id === 'btn-raise') { const v = parseFloat($('#raise-amt').value); if (v > 0) { const r = E.raiseCapital(app.s, v); St.saveCurrent(app.s); app.status = r.message; renderAll(true); } }
   });
   window.addEventListener('hashchange', route);
 

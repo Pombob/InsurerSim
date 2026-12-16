@@ -91,6 +91,20 @@ if (process.argv.includes('--check')) {
   for (let i = 0; i < 12; i++) { E.step(sv); E.step(copy); }
   ok(sv.fin.equity === copy.fin.equity && sv.cap.cov === copy.cap.cov, 'a saved and reloaded game continues identically');
 
+  // Raising equity is announce-then-wait, discounted, and limited
+  const rg = runGame(5, 6);
+  const sh0 = rg.fin.shares, eq0 = rg.fin.equity;
+  const weak = JSON.parse(JSON.stringify(rg)); weak.cap.cov = 1.0;
+  ok(E.raiseQuote(weak).disc > E.raiseQuote(rg).disc, 'equity raise discount widens when coverage is weak (' + pct(E.raiseQuote(rg).disc, 0) + ' now, ' + pct(E.raiseQuote(weak).disc, 0) + ' at 100% coverage)');
+  ok(E.raiseCapital(rg, 100).ok, 'an equity raise can be announced');
+  ok(rg.fin.shares === sh0 && rg.fin.equity === eq0, 'an announced raise does not arrive immediately');
+  ok(!E.raiseCapital(rg, 50).ok, 'a second raise is refused while one is pending');
+  const rc = JSON.parse(JSON.stringify(rg));
+  for (let i = 0; i <= C.equityRaise.delay; i++) { E.step(rg); E.step(rc); }
+  ok(rg.fin.shares > sh0 && !rg.pendingRaise, 'the raise completes after the delay and issues new shares');
+  ok(rg.fin.shares === rc.fin.shares && rg.fin.equity === rc.fin.equity, 'a save made while a raise is pending continues identically');
+  ok(!E.raiseCapital(rg, 50).ok, 'the cooldown stops an immediate second raise');
+
   // A reckless strategy can end in regulatory intervention
   let over = 0;
   for (let seed = 1; seed <= 20; seed++) {
