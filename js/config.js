@@ -113,6 +113,26 @@
       ['spread', 'vol', 'riskCharge', 'crash', 'crashProb'].forEach((f) => { if (typeof cfg.invest[k][f] !== 'number') throw new Error('Profile "' + name + '": invest.' + k + '.' + f + ' must be a number.'); });
     });
     ['dividendMax', 'dividendStep', 'raiseDefault', 'raiseStep'].forEach((f) => { if (!cfg.limits || typeof cfg.limits[f] !== 'number') throw new Error('Profile "' + name + '": limits.' + f + ' must be a number.'); });
+    if (!cfg.dividend || typeof cfg.dividend.declaredAhead !== 'boolean') throw new Error('Profile "' + name + '": dividend.declaredAhead must be true or false.');
+    const em = cfg.emergency;
+    if (!em || !em.topUp || !em.dividendSuspend) throw new Error('Profile "' + name + '": the "emergency" section needs topUp and dividendSuspend (copy it from default.js).');
+    if (!Array.isArray(em.topUp.limits) || !em.topUp.limits.length || typeof em.topUp.priceMult !== 'number') throw new Error('Profile "' + name + '": emergency.topUp needs limits (a list of £m) and priceMult.');
+    ['lockMonths', 'pricePenalty'].forEach((f) => { if (typeof em.dividendSuspend[f] !== 'number') throw new Error('Profile "' + name + '": emergency.dividendSuspend.' + f + ' must be a number.'); });
+    if (cfg.scenario) {
+      const sc = cfg.scenario, known = ['inflation', 'bankRate', 'assetShock', 'reinsHarden', 'recoveryHaircut', 'reinsCredit', 'opLoss', 'claimsSurge', 'nbMult', 'event'];
+      if (!Array.isArray(sc.injects) || !sc.injects.length) throw new Error('Profile "' + name + '": scenario.injects must list at least one inject.');
+      const ids = [];
+      sc.injects.forEach((inj) => {
+        if (!inj.id || ids.indexOf(inj.id) >= 0) throw new Error('Profile "' + name + '": every scenario inject needs its own id.');
+        ids.push(inj.id);
+        if (typeof inj.at !== 'number' || inj.at < 0 || Math.round(inj.at) !== inj.at) throw new Error('Profile "' + name + '": inject "' + inj.id + '" needs "at" as a whole number of months since the start.');
+        if (!inj.title || !inj.text) throw new Error('Profile "' + name + '": inject "' + inj.id + '" needs a title and text.');
+        const e = inj.effects || {};
+        Object.keys(e).forEach((f) => { if (known.indexOf(f) < 0) throw new Error('Profile "' + name + '": inject "' + inj.id + '" has an unknown effect "' + f + '". Known: ' + known.join(', ') + '.'); });
+        if (e.event && (!cfg.perils[e.event.peril] || typeof e.event.z !== 'number' || !e.event.name)) throw new Error('Profile "' + name + '": inject "' + inj.id + '" event needs a known peril, z and name.');
+        if (e.claimsSurge && (!Array.isArray(e.claimsSurge.lines) || e.claimsSurge.lines.some((k) => !cfg.products[k]))) throw new Error('Profile "' + name + '": inject "' + inj.id + '" claimsSurge.lines must be product keys.');
+      });
+    }
     cfg.dormant = [];
     if (cfg.expansion) {
       const ex = cfg.expansion;

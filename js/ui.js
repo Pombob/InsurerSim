@@ -85,6 +85,15 @@
   /* ---------- alerts for "On your desk" ---------- */
   function alerts(s) {
     const out = [];
+    if (C.scenario) {
+      const S = NS.helpers.scenState(s), sc = C.scenario, first = Math.min.apply(null, sc.injects.map((i) => i.at)), last = Math.max.apply(null, sc.injects.map((i) => i.at));
+      const wait = first - s.t, d0 = E.dateAt(s, first);
+      if (wait > 0) out.push({ href: '#/risk', cls: 'bad', t: sc.title + ' begins in ' + wait + ' month' + (wait > 1 ? 's' : '') + ' (' + E.MONTHS[d0.m] + ' ' + d0.y + ')', b: sc.brief });
+      else if (S.fired.length < sc.injects.length) out.push({ href: '#/risk', cls: 'bad', t: sc.title + ' under way', b: S.fired.length + ' of ' + sc.injects.length + ' events have landed. More are coming: check your reinsurance cover, capital and dividend.' });
+      else if (s.t <= last + 6) out.push({ href: '#/risk', cls: '', t: sc.title + ' complete', b: 'All ' + sc.injects.length + ' events have landed. Rebuild coverage and watch reinsurance prices at the next renewal.' });
+    }
+    const em = E.emergencyStatus(s);
+    if (em.top.available && !s.rein.topUp) out.push({ href: '#/reins', cls: 'bad', t: 'Emergency catastrophe cover is on offer', b: 'Reinsurers will quote extra cover for the rest of the year, at a high price. See Reinsurance.' });
     if (reinWindow(s)) out.push({ href: '#/reins', cls: '', t: 'Reinsurance renewal window is open', b: 'Terms chosen now take effect on 1 January and then stay fixed for the year.' });
     LK().forEach((k) => {
       const cfg = C.products[k], price = s.market.price[k] * (1 + s.policy[k].priceVsMkt / 100), ind = breakEven(s, k) / price;
@@ -97,7 +106,7 @@
     if (s.reg.fcaScore > C.fca.reviewScore - 10) out.push({ href: '#/risk', cls: 'bad', t: s.reg.review ? 'The FCA is reviewing your conduct' : 'FCA conduct risk is rising', b: 'Score ' + f1(s.reg.fcaScore, 0) + '/100. Check fair value (claims paid ÷ premium) and claims-handling spend.' });
     LK().forEach((k) => { const r = s.market.infl[k].rate; if (r > C.products[k].inflMean + 0.02) out.push({ href: '#/' + k, cls: 'bad', t: C.products[k].name + ' claims inflation is running at ' + pct(r, 1), b: 'Competitors lag cost increases. Pricing ahead of the market protects margin.' }); });
     if (!out.length) out.push({ href: '#/finance', cls: 'good', t: 'Nothing urgent', b: 'Run the next quarter, or review finance and capital.' });
-    return out.slice(0, 4);
+    return out.slice(0, C.scenario ? 5 : 4);
   }
 
   /* ---------- end of game, and choosing a term ---------- */
@@ -107,6 +116,7 @@
   function termChooser(s) {
     if (s.t > 0) return '';
     const cur = termYears(s);
+    if (C.scoring.terms.length === 1) return '<div class="panel"><div class="eyebrow">Before you start</div><h2>' + cur + '-year term</h2><p class="muted">' + (C.scenario ? 'This scenario runs for ' + cur + ' years. ' + C.scenario.brief : 'This game runs for ' + cur + ' years.') + '</p></div>';
     return '<div class="panel"><div class="eyebrow">Before you start</div><h2>How long is your term?</h2><p class="muted">A fixed term gives the game a finish line and a final scorecard. Choose before the first month closes.</p><div class="termpick">' +
       C.scoring.terms.map((y) => '<button class="btn' + (y === cur ? ' btn-primary' : '') + '" data-term="' + y + '">' + y + ' years' + (y === cur ? ' ✓' : '') + '</button>').join(' ') + '</div></div>';
   }
@@ -121,8 +131,18 @@
       '<div class="kpi"><div class="l">Share price</div><div class="v">£' + f1(c.price, 2) + '</div><div class="n">from £' + f1(c.price0, 2) + ', plus £' + f1(c.divPS, 2) + ' a share in dividends</div></div>' +
       '<div class="kpi"><div class="l">Average combined ratio</div><div class="v">' + pct(c.avgCR) + '</div><div class="n">Average return on equity ' + pct(c.avgROE, 0) + '</div></div>' +
       '<div class="kpi"><div class="l">Lowest solvency coverage</div><div class="v">' + pct(c.minCov, 0) + '</div><div class="n">' + c.amberMonths + ' month' + (c.amberMonths === 1 ? '' : 's') + ' below the PRA amber line</div></div></div>' +
+      (c.stress ? '<div style="margin-top:12px"><div class="' + (c.stress.passed ? 'lock" style="background:#dcfae6;color:#067647' : 'banner') + '"><b>' + c.stress.title + ': ' + (c.stress.passed ? 'passed' : 'failed') + '.</b> Coverage was ' + (c.stress.covBefore ? pct(c.stress.covBefore, 0) : '—') + ' before the first event and fell to <b>' + pct(c.stress.minCov, 0) + '</b> at its lowest (' + c.stress.minLabel + '). ' + (c.stress.floorBreached ? 'It dropped below 100% of the capital requirement.' : 'It never dropped below the 100% line.') + '</div></div>' : '') +
       '<p class="muted small" style="margin-top:12px">' + c.raises + ' equity raise' + (c.raises === 1 ? '' : 's') + ' · ' + money(c.fines) + ' of FCA fines · ' + c.incidents + ' operational incident' + (c.incidents === 1 ? '' : 's') + (c.best && c.worst ? ' · best year ' + c.best.year + ' (' + money(c.best.profit) + '), worst ' + c.worst.year + ' (' + money(c.worst.profit) + ')' : '') + '</p>' +
       '<div class="table-wrap"><table><tr><th>Year</th><th>Profit</th><th>Combined ratio</th><th>Return on equity</th><th>Dividends</th><th>Coverage at year end</th></tr>' + yrs + '</table></div></div>';
+  }
+
+  /** Notices from scripted events, shown until the next run. */
+  function noticeBanner(s) {
+    const u = s.scen && s.scen.unseen && s.scen.unseen.length ? s.scen.unseen : null;
+    if (!u) return '';
+    return '<div class="banner"><b>' + (C.scenario ? C.scenario.title : 'Alert') + ': ' + u.map((x) => x.title).join(' and ') + '.</b>' +
+      u.map((x) => '<p style="margin:6px 0 0"><b>' + x.title + '.</b> ' + x.text + '</p>').join('') +
+      '<p class="muted small" style="margin:8px 0 0">The run has paused so you can respond: check <a href="#/reins">reinsurance</a>, <a href="#/finance">capital and dividends</a> and <a href="#/risk">your solvency position</a>. Notices clear when you run again.</p></div>';
   }
 
   /* ---------- views ---------- */
@@ -296,12 +316,24 @@
       '<div class="panel"><h2>Current contract</h2><table>' +
       '<tr><td>Quota share</td><td>' + pct(a.qs, 0) + '</td></tr><tr><td>Cat XL</td><td>£' + a.lim + 'm excess of £' + a.ret + 'm</td></tr>' +
       Object.keys(a.scheme || {}).filter((pk) => C.keys.some((k) => (C.products[k].cededPerils || []).indexOf(pk) >= 0)).map((pk) => '<tr><td>' + C.perils[pk].scheme.label + ' ceded</td><td>' + pct(a.scheme[pk], 0) + ' of eligible losses</td></tr>').join('') +
+      (s.rein.topUp ? '<tr><td>Emergency top-up</td><td>£' + s.rein.topUp.lim + 'm extra limit to the end of ' + E.dateAt(s, s.rein.topUp.t).y + ' (cost ' + money(s.rein.topUp.price, 1) + ')</td></tr>' : '') +
       '<tr><td>Rate on line (locked)</td><td>' + pct(a.rol, 2) + '</td></tr><tr><td>Annual cat XL premium</td><td>' + money(a.lim * a.rol, 2) + '</td></tr>' +
       '<tr><td>Cat recoveries this year</td><td>' + money(s.rein.recYTD) + ' of ' + money(2 * a.lim, 0) + ' aggregate cap</td></tr>' +
       '<tr><td>Premium ceded last month</td><td>' + (L ? money(L.cededEarned, 2) : '—') + '</td></tr>' +
       '<tr><td>Ceding commission last month</td><td>' + (L ? money(L.commission, 2) : '—') + '</td></tr></table>' +
-      '<p class="muted small">Quota share also cedes a share of your claims reserves. Reinsurers carry counterparty credit risk in your solvency calculation.</p></div></div>';
+      '<p class="muted small">Quota share also cedes a share of your claims reserves. Reinsurers carry counterparty credit risk in your solvency calculation.</p></div></div>' + emergencyPanel(s);
   };
+
+  /** Emergency catastrophe cover: bought mid-year, priced dearly. Shown only where the profile switches it on. */
+  function emergencyPanel(s) {
+    const st = E.emergencyStatus(s).top;
+    if (!st.enabled) return '';
+    return '<div class="panel"><div class="eyebrow">Emergency action</div><h2>Emergency catastrophe cover</h2>' +
+      '<p class="muted">Extra limit above the same retention for the rest of ' + s.date.y + ', bought outside the renewal window. Reinsurers charge today’s market rate on line (' + f1(s.market.rolIdx, 2) + '× normal) times ' + f1(C.emergency.topUp.priceMult, 1) + ', as a one-off premium, and cover only events that happen after you buy.</p>' +
+      (st.available
+        ? '<div>' + st.options.map((o) => '<button class="btn" data-act="topup" data-lim="' + o.lim + '">Buy £' + o.lim + 'm for ' + money(o.price, 1) + '</button>').join(' ') + '</div>'
+        : '<div class="lock">' + (st.bought ? 'You have £' + st.bought.lim + 'm of emergency cover in force until the end of the year.' : st.reason) + '</div>') + '</div>';
+  }
 
   views.invest = function (s) {
     const st = C.invest[s.policy.invest], L = s.last, rows = s.history, f = s.fin;
@@ -354,10 +386,19 @@
       '<tr class="tot"><td>Shareholders’ equity</td><td>' + money(ta - liab) + '</td></tr></table>' +
       '<p class="muted small">Book value per share £' + f1(f.equity / f.shares, 3) + ' · ' + f1(f.shares, 1) + 'm shares · dividends paid this year ' + money(ytd) + '.</p></div>' +
       '<div class="panel"><h2>Capital decisions</h2>' +
-      slider('dividendQ', 'Dividend per quarter', 0, C.limits.dividendMax, C.limits.dividendStep, 'm0', 'Paid at each quarter end if the PRA agrees: it must leave coverage above ' + pct(C.pra.divFloor + C.pra.divStress, 0) + ' after a bad year. Right now the PRA would allow up to ' + money(s.cap.headroom || 0, 0) + ' in total. Shareholders like dividends, regulators like buffers.') +
+      slider('dividendQ', 'Dividend per quarter', 0, C.limits.dividendMax, C.limits.dividendStep, 'm0', '' + (C.dividend.declaredAhead ? 'Declared now, paid at the next quarter end after this one' : 'Paid at each quarter end') + ' if the PRA agrees: it must leave coverage above ' + pct(C.pra.divFloor + C.pra.divStress, 0) + ' after a bad year. Right now the PRA would allow up to ' + money(s.cap.headroom || 0, 0) + ' in total. Shareholders like dividends, regulators like buffers.') +
       slider('targetSolvency', 'Your solvency target', 1.2, 2.2, 0.05, 'pc0', 'Your own risk appetite. The PRA expects you to stay well above 100%.') +
-      raiseBox(s) + '</div></div>';
+      dividendSuspendBox(s) + raiseBox(s) + '</div></div>';
   };
+
+  function dividendSuspendBox(s) {
+    const st = E.emergencyStatus(s).div;
+    if (!st.enabled) return '';
+    return '<div class="ctl" style="display:block"><span class="ctl-l">Suspend the dividend</span>' +
+      '<p class="muted small">' + (C.dividend.declaredAhead ? 'Dividends are declared a quarter ahead, so the slider above only changes the payment after next. ' : '') +
+      'Suspending cancels the declared dividend now and bars dividends for ' + st.lockMonths + ' months. Investors read it as distress: the share price carries about a ' + pct(st.penalty, 0) + ' discount while it lasts.</p>' +
+      (st.available ? '<button class="btn" data-act="suspend">Suspend dividends for ' + st.lockMonths + ' months</button>' : '<div class="lock">' + st.reason + '</div>') + '</div>';
+  }
 
   views.risk = function (s) {
     const c = s.cap, p = c.parts, g = s.reg;
@@ -416,7 +457,7 @@
 
   views.help = function () {
     return '<div class="panel"><div class="eyebrow">Review</div><h1>How to play</h1>' +
-      '<p>You run <b>' + C.company.name + '</b>, a UK general insurer selling ' + C.keys.filter((k) => C.dormant.indexOf(k) < 0).map((k) => C.products[k].name.toLowerCase()).join(' and ') + ' insurance, mostly through price-comparison websites. Each month the market moves, customers shop around, claims arrive, and your finances and capital update. Your goal is the best total shareholder return without breaching regulatory capital. You choose a fixed term (' + C.scoring.terms.join(' or ') + ' years) before you start, and a final scorecard grades the result.</p>' +
+      '<p>You run <b>' + C.company.name + '</b>, a UK general insurer selling ' + C.keys.filter((k) => C.dormant.indexOf(k) < 0).map((k) => C.products[k].name.toLowerCase()).join(' and ') + ' insurance (' + (C.channels || 'mostly through price-comparison websites') + '). Each month the market moves, customers shop around, claims arrive, and your finances and capital update. Your goal is the best total shareholder return without breaching regulatory capital. ' + (C.scoring.terms.length > 1 ? 'You choose a fixed term (' + C.scoring.terms.join(' or ') + ' years) before you start' : 'The term is fixed at ' + C.scoring.terms[0] + ' years') + ', and a final scorecard grades the result.</p>' + (C.scenario ? '<p><b>' + C.scenario.title + '.</b> ' + C.scenario.brief + ' When an event lands the run pauses, with the notice on your overview screen.</p>' : '') + (C.emergency.topUp.enabled || C.emergency.dividendSuspend.enabled ? '<p><b>Emergency actions.</b> ' + (C.emergency.topUp.enabled ? 'On the Reinsurance screen you can buy emergency catastrophe cover once something has gone wrong, at a high price. ' : '') + (C.emergency.dividendSuspend.enabled ? 'On Finance &amp; capital you can suspend the dividend at once, which keeps cash in but tells investors you are worried.' : '') + '</p>' : '') +
       '<h2>Each month</h2><ul><li><b>Price</b> against the market. Cheap wins customers but risks losses; dear loses them.</li><li><b>Claims</b> arrive, and are paid over months or years. Reserves are best estimates that can prove wrong.</li>' + (C.hasPerils ? '<li><b>Weather</b> hits property books (' + KEYS.filter((k) => C.products[k].perils.length).map((k) => C.products[k].name.toLowerCase()).join(', ') + '), mostly Oct to Mar.</li>' : '') + '<li><b>Reinsurance</b> is set once a year in the December renewal window.</li><li><b>Capital</b> is checked against a Solvency UK style requirement, and raising equity takes ' + C.equityRaise.delay + ' months.</li></ul>' +
       '<h2>Things worth knowing</h2><ul><li>Your <b>financial-strength rating</b> follows solvency coverage and how steady your earnings are. Reinsurance smooths results, which protects the rating, and a weak rating costs new business and makes cover dearer.</li><li>The <b>PRA assesses every dividend</b>: it must leave coverage above ' + pct(C.pra.divFloor + C.pra.divStress, 0) + ' even after a bad year, so a big dividend can be cut back.</li><li>Reinsurance terms, including how much flood risk you cede to <b>Flood Re</b>, are set each December. Runs stop in December so you never miss the window.</li><li>The Claims screen shows a <b>reserve triangle</b> and the actuaries’ range for each line, to help judge your reserves.</li>' + (C.expansion ? '<li>In January of year 3 you may be offered a <b>new line of business</b> (see On your desk). It adds growth and diversification, but shares your weather risk and needs capital first.</li>' : '') + '<li><li>The market runs in <b>cycles</b>: soft markets squeeze everyone, hard markets reward discipline.</li><li><b>Claims inflation</b> hits you before competitors reprice. Price ahead of it.</li><li>Cheap prices attract <b>adverse selection</b>, with worse risks on average.</li><li>The FCA bans <b>price walking</b>, so renewal prices equal new-business prices.</li><li>Reserves for recent months are estimates. Adverse development shows up in later months.</li><li>The PRA blocks dividends below ' + pct(C.solvency.amber, 0) + ' coverage and takes control if you stay below ' + pct(C.solvency.resolution, 0) + ' for two months.</li></ul>' +
       '<h2>Simplifications</h2><p class="muted">This is a learning prototype. Premiums are ex-IPT, tax is symmetrical, equity is rolled forward from profit with investments as the balancing item, and the SCR uses a cut-down standard formula. It is not an actuarial or regulatory model.</p>' +
@@ -444,7 +485,7 @@
   function renderView(keepScroll) {
     const y = window.scrollY;
     const v = views[app.view] || views.overview;
-    $('#view').innerHTML = v(app.s);
+    $('#view').innerHTML = noticeBanner(app.s) + v(app.s);
     if (keepScroll) window.scrollTo(0, y);
   }
   function renderAll(keepScroll) { renderNav(); renderRun(); renderView(keepScroll); }
@@ -470,10 +511,11 @@
     St.saveCurrent(s);
     renderAll(true);
     if (s.over) { stop(endTitle(s) + '.'); renderView(true); return; }
+    if (s.scen && s.scen.unseen.length) { location.hash = '#/overview'; app.view = 'overview'; stop('Paused: ' + s.scen.unseen.map((x) => x.title).join(' and ') + '. Respond if you need to, then run on.'); renderNav(); renderView(false); window.scrollTo(0, 0); return; }
     if (app.left <= 0) { stop(app.status + (s.date.m === 11 ? ' Paused for the reinsurance renewal window: terms chosen now start on 1 January.' : ' Run complete.')); return; }
     app.timer = setTimeout(tick, app.speed);
   }
-  function run() { if (app.running || app.s.over) return; app.left = monthsFor(app.mode); app.running = true; renderRun(); tick(); }
+  function run() { if (app.running || app.s.over) return; E.ackNotices(app.s); app.left = monthsFor(app.mode); app.running = true; renderRun(); tick(); }
 
   function newGame(confirmFirst) {
     const s = app.s;
@@ -525,6 +567,14 @@
       app.status = r.message; St.saveCurrent(app.s);
       if (r.ok) { const o = E.expansionOffer(app.s); location.hash = '#/' + o.product; }
       renderAll(false);
+    }
+    else if (t.dataset && t.dataset.act === 'topup') {
+      const r = E.buyTopUp(app.s, parseFloat(t.dataset.lim));
+      app.status = r.message; St.saveCurrent(app.s); renderAll(true);
+    }
+    else if (t.dataset && t.dataset.act === 'suspend') {
+      const r = E.suspendDividend(app.s);
+      app.status = r.message; St.saveCurrent(app.s); renderAll(true);
     }
     else if (t.id === 'btn-run') run();
     else if (t.id === 'btn-pause') { stop('Paused.'); renderView(true); }

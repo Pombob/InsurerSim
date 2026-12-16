@@ -10,7 +10,7 @@ globalThis.InsurerSimProfile = profile;
 require(path.join(root, 'rng.js'));
 const profiles = fs.readdirSync(path.join(root, 'profiles')).filter((f) => f.endsWith('.js')).sort((a, b) => (a === 'default.js' ? -1 : b === 'default.js' ? 1 : a.localeCompare(b)));
 profiles.forEach((f) => require(path.join(root, 'profiles', f)));
-['config', 'market', 'underwriting', 'reinsurance', 'claims', 'investments', 'regulation', 'finance', 'capital', 'rating', 'engine']
+['config', 'market', 'underwriting', 'scenario', 'reinsurance', 'claims', 'investments', 'regulation', 'finance', 'capital', 'rating', 'engine']
   .forEach((f) => require(path.join(root, f + '.js')));
 
 module.exports = { NS: globalThis.InsurerSim, E: globalThis.InsurerSim.Engine, C: globalThis.InsurerSim.Config, profile, profileFiles: profiles.map((f) => f.replace(/\.js$/, '')) };

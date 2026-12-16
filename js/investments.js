@@ -17,6 +17,12 @@
         stress = true;
         ctx.notes.push('Markets sold off sharply; your investment portfolio fell in value.');
       }
+      const shock = ctx.scen ? ctx.scen.assetShock : 0; // a scripted market fall (see scenario.js), felt more by riskier portfolios
+      if (shock) {
+        ret -= shock * (st.shockBeta === undefined ? 1 : st.shockBeta);
+        stress = true;
+        ctx.notes.push('Market stress: bond spreads widened and share prices fell; your portfolio lost value.');
+      }
       ctx.inv = { ret, income: assets * ret, assets, stress };
     },
   };

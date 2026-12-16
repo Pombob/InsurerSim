@@ -53,6 +53,10 @@
         cost += inc; g.incidents += 1;
         ctx.notes.push('Operational incident (systems outage / cyber event) cost £' + inc.toFixed(1) + 'm.');
       }
+      if (ctx.scen && ctx.scen.opLoss > 0) { // a scripted operational loss (a cyber outage in a stress test)
+        cost += ctx.scen.opLoss; g.incidents += 1;
+        ctx.notes.push('Operational loss from the outage: £' + ctx.scen.opLoss.toFixed(1) + 'm of recovery work, overtime and lost business.');
+      }
       ctx.reg.cost = cost;
     },
   };

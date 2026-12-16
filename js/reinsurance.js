@@ -19,9 +19,15 @@
 
   const rolFor = (s, ret, lim) => C.reins.rolBase * C.reins.retFactor[ret] * C.reins.limFactor[lim] * s.market.rolIdx * (s.rating ? C.rating.grades[s.rating.idx].rol : 1); // a weaker rating makes cover dearer
 
+  /** Catastrophe limit in force: the annual layer plus any emergency top-up bought this year. */
+  const limNow = (s) => s.rein.active.lim + (s.rein.topUp ? s.rein.topUp.lim : 0);
+
+  /** One-off price of an emergency top-up of `lim` (£m): today's market rate on line, with no discount for the part of the year already gone, times the emergency mark-up. */
+  const topUpPrice = (s, lim) => lim * rolFor(s, s.rein.active.ret, C.reins.limOptions.filter((x) => x > 0)[0] || 100) * C.emergency.topUp.priceMult;
+
   NS.modules.reinsurance = {
     id: 'reinsurance',
-    rolFor, schemeCedes,
+    rolFor, schemeCedes, limNow, topUpPrice,
 
     /** Indicative annual premium (positive) or saving (negative) against the standard level, and the expected gross annual loss it applies to, for ceding `cede` of peril pk. */
     schemeIndication(s, pk, cede) {
@@ -51,14 +57,16 @@
       const p = s.policy.reins;
       s.rein.active = { qs: p.qs, ret: p.ret, lim: p.lim, rol: rolFor(s, p.ret, p.lim), scheme: schemeCedes(p.scheme) };
       s.rein.recYTD = 0;
+      s.rein.topUp = null; // emergency cover lasts for the calendar year it was bought in
     },
 
     /** Recovery on one gross catastrophe event, after the quota share. */
     recovery(s, grossLoss, afterQS) {
       const a = s.rein.active;
       const net = afterQS === undefined ? grossLoss * (1 - a.qs) : afterQS; // afterQS: the loss left after each line's quota share
-      const cap = Math.max(0, 2 * a.lim - s.rein.recYTD); // one reinstatement
-      const rec = Math.min(a.lim, Math.max(0, net - a.ret), cap);
+      const lim = limNow(s);
+      const cap = Math.max(0, 2 * lim - s.rein.recYTD); // one reinstatement
+      const rec = Math.min(lim, Math.max(0, net - a.ret), cap);
       s.rein.recYTD += rec;
       // A big market loss hardens next year's reinsurance prices.
       s.market.rolIdx += 0.05 * Math.min(4, grossLoss / (2 * a.ret));
@@ -101,8 +109,11 @@
         cededWritten, cededEarned,
         commission: C.reins.qsCommission * cededEarned,
         catPrem: a.lim * a.rol / 12,
+        topUpPrem: s.rein.topUpDue || 0, // the one-off premium for an emergency top-up bought since the last close
+        reinsLoss: (ctx.scen && ctx.scen.reinsLoss) || 0, // recoveries written off after a reinsurance dispute (scripted)
         reinstPrem: ctx.cl.reinst,
       };
+      s.rein.topUpDue = 0;
     },
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

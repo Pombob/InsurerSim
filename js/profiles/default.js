@@ -17,6 +17,7 @@
     version: 3,
     start: { year: 2027, month: 0 }, // Jan 2027
     company: { name: 'Wrenfield Insurance plc' },
+    channels: 'mostly through price-comparison websites', // wording for the help screen
 
     // Size of the dials the player sees (£m): dividend per quarter (maximum, step) and the equity-raise box (starting amount, step).
     limits: { dividendMax: 60, dividendStep: 5, raiseDefault: 50, raiseStep: 10 },
@@ -140,9 +141,10 @@
 
     invest: {
       // vol = annual month-to-month noise in returns. crash / crashProb = size and monthly chance of a sharp sell-off (a fall of `crash` in the portfolio).
-      cautious: { label: 'Cautious (gilts & short credit)', spread: 0.004, vol: 0.0072, riskCharge: 0.06, crash: 0, crashProb: 0 },
-      balanced: { label: 'Balanced (credit-heavy)', spread: 0.014, vol: 0.024, riskCharge: 0.14, crash: 0.04, crashProb: 0.012 },
-      growth: { label: 'Growth (credit + equities)', spread: 0.026, vol: 0.06, riskCharge: 0.24, crash: 0.09, crashProb: 0.012 },
+      // shockBeta = how much of a scripted market fall (see `scenario`) the portfolio takes: 1 = the 'balanced' portfolio.
+      cautious: { label: 'Cautious (gilts & short credit)', spread: 0.004, vol: 0.0072, riskCharge: 0.06, crash: 0, crashProb: 0, shockBeta: 0.4 },
+      balanced: { label: 'Balanced (credit-heavy)', spread: 0.014, vol: 0.024, riskCharge: 0.14, crash: 0.04, crashProb: 0.012, shockBeta: 1 },
+      growth: { label: 'Growth (credit + equities)', spread: 0.026, vol: 0.06, riskCharge: 0.24, crash: 0.09, crashProb: 0.012, shockBeta: 2.2 },
     },
 
     // Reserving: the actuaries' range around their chain-ladder estimate is +/- rangeZ standard deviations (1.6 gives a range that held the true cost about 80% of the time in testing).
@@ -156,6 +158,22 @@
         { label: 'A+', min: 75, vol: 1.05, rol: 0.93 }, { label: 'A', min: 58, vol: 1.0, rol: 1.0 }, { label: 'A-', min: 44, vol: 0.93, rol: 1.08 },
         { label: 'BBB+', min: 30, vol: 0.84, rol: 1.2 }, { label: 'BBB', min: 0, vol: 0.72, rol: 1.35 }],
     },
+
+    // Dividends: declaredAhead = the dividend paid at a quarter end is the one set at the previous quarter end (so a change bites a quarter later).
+    dividend: { declaredAhead: false },
+
+    // Emergency management actions, off unless a profile switches them on.
+    //   topUp: extra catastrophe limit (£m, one of `limits`) bought mid-year for the rest of the calendar year at today's market rate on line times `priceMult`
+    //          (a one-off premium); available only after a scripted inject has happened when afterInject is true.
+    //   dividendSuspend: cancels the declared dividend at once and bars dividends for lockMonths; it costs the share price `pricePenalty` (markets read it as distress).
+    emergency: {
+      topUp: { enabled: false, limits: [50, 100], priceMult: 3, afterInject: true },
+      dividendSuspend: { enabled: false, lockMonths: 9, pricePenalty: 0.05 },
+    },
+
+    // Scenario (optional, none here): scripted shocks at fixed months. See docs/PROFILES.md and js/scenario.js.
+    //   scenario: { title, brief, injects: [ { id, at, title, text, effects: { inflation, bankRate, assetShock, reinsHarden, recoveryHaircut, reinsCredit: { mult, months },
+    //     opLoss, claimsSurge: { lines, uplift, months }, nbMult: { mult, months }, event: { peril, z, name } } } ] }
 
     // PRA dividend assessment: a quarter-end dividend is capped so that own funds after paying still cover (divFloor + divStress) x SCR.
     // divStress is the cushion for a bad year the PRA expects you to keep on top of the amber line.

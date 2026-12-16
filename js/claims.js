@@ -135,10 +135,10 @@
       // (so one storm costs home, motor and commercial property together). The catastrophe cover then applies to the whole event.
       const catLoss = {}, catRecBy = {};
       KEYS.forEach((k) => { catLoss[k] = 0; catRecBy[k] = 0; });
-      Object.keys(C.perils).forEach((pk) => {
+      // One weather event of peril pk at severity z (standard-normal units), hitting every live line that lists the peril.
+      const emit = (pk, z, name, scripted) => {
         const pe = C.perils[pk], hit = KEYS.filter((k) => H().isLive(s, k) && C.products[k].perils.indexOf(pk) >= 0);
-        if (!hit.length || R.next(r) >= pe.prob[month]) return;
-        const z = Math.min(R.normal(r), pe.zmax === undefined ? Infinity : pe.zmax);
+        if (!hit.length) return;
         const sev = Math.exp(pe.sigma * z - 0.5 * pe.sigma * pe.sigma) / 1e6;
         const lines = {};
         let total = 0;
@@ -149,12 +149,19 @@
         });
         const afterQS = KEYS.reduce((a, k) => a + (lines[k] || 0) * (1 - H().qsOf(s, k)), 0);
         const rc = NS.modules.reinsurance.recovery(s, total, afterQS);
-        const nf = pe.nameFormat;
-        const name = nf.prefix + nf.pool[Math.floor(R.next(r) * nf.pool.length)];
-        ctx.cl.events.push({ peril: pk, name, gross: total, net: afterQS - rc.rec, rec: rc.rec, lines });
+        ctx.cl.events.push({ peril: pk, name, gross: total, net: afterQS - rc.rec, rec: rc.rec, lines, scripted: !!scripted });
         ctx.cl.reinst += rc.reinst;
         hit.forEach((k) => { catLoss[k] += lines[k]; catRecBy[k] += total > 0 ? rc.rec * lines[k] / total : 0; });
+      };
+      Object.keys(C.perils).forEach((pk) => {
+        const pe = C.perils[pk], hit = KEYS.filter((k) => H().isLive(s, k) && C.products[k].perils.indexOf(pk) >= 0);
+        if (!hit.length || R.next(r) >= pe.prob[month]) return;
+        const z = Math.min(R.normal(r), pe.zmax === undefined ? Infinity : pe.zmax);
+        const nf = pe.nameFormat;
+        // (the name is drawn after the severity, as before; the order of random draws is unchanged)
+        emit(pk, z, nf.prefix + nf.pool[Math.floor(R.next(r) * nf.pool.length)]);
       });
+      ((ctx.scen && ctx.scen.events) || []).forEach((ev) => emit(ev.peril, ev.z, ev.name, true)); // scripted events (a stress test) use no random numbers
 
       KEYS.forEach((k) => {
         if (!H().isLive(s, k)) { ctx.cl[k] = { inc: 0, incNew: 0, incDev: 0, paid: 0, res: 0, cInc: 0, cRes: 0, lae: 0, catGross: 0, catRec: 0 }; return; }
@@ -165,7 +172,7 @@
         const per = (idx, mix) => expo / 12 / 1e6 * lk * idx * mix;
 
         const priorCore = per(inf.assumed, P.mixPrior) * (attrBase + largeBase);
-        const trueAttr = per(inf.idx, P.mix) * attrBase * Math.exp(cfg.aggNoise * R.normal(r) - 0.5 * cfg.aggNoise * cfg.aggNoise);
+        const trueAttr = per(inf.idx, P.mix) * H().surgeMult(s, k) * attrBase * Math.exp(cfg.aggNoise * R.normal(r) - 0.5 * cfg.aggNoise * cfg.aggNoise);
         const nLarge = R.poisson(r, expo / 12 * cfg.largeFreq * P.mix);
         const trueLarge = R.sumLognormal(r, nLarge, cfg.largeMean * inf.idx * lk, cfg.largeSigma) / 1e6;
 

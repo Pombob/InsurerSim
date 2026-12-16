@@ -25,6 +25,7 @@
     version: 1,
     start: { year: 2025, month: 0 },
     company: { name: 'Lirect Dine Group plc' },
+    channels: 'sold direct, through price-comparison websites and through a partnership with a disability-vehicle scheme',
 
     // £m. Equity is Tier 1 own funds; the Tier 2 bond is £260m; the rate blends its coupon with the coupon on the Tier 1 notes.
     shares0: 1300, equity0: 2000, subDebt: 260, subDebtRate: 0.08, otherLiab0: 700,

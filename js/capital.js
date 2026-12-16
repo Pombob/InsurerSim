@@ -41,12 +41,13 @@
     Object.keys(byPeril).forEach((pk) => { g2 += byPeril[pk] * byPeril[pk]; n2 += byPerilNet[pk] * byPerilNet[pk]; });
     const gross200 = Math.sqrt(g2);
     const net = Math.sqrt(n2); // after each line's quota share
-    const rec = Math.min(a.lim, Math.max(0, net - a.ret));
+    const lim = NS.modules.reinsurance.limNow(s); // includes any emergency top-up bought this year
+    const rec = Math.min(lim, Math.max(0, net - a.ret));
     const cat = net - rec + rec * a.rol;
 
     const nl = Math.sqrt(prem * prem + cat * cat + 2 * rho * prem * cat);
     const mk = Math.max(0, f.investments) * C.invest[s.policy.invest].riskCharge;
-    const cr = 0.05 * (f.riRes + f.riUPR) + 0.02 * a.lim;
+    const cr = 0.05 * H().creditMult(s) * (f.riRes + f.riUPR) + 0.02 * lim; // a downgrade of reinsurers raises the first term
     const bscr = Math.sqrt(mk * mk + cr * cr + nl * nl + 2 * rho * (mk * cr + mk * nl + cr * nl));
     const ceded = f.upr > 0 ? s.rein.riUPR / f.upr : 0;
     const grossEarned12 = KEYS.reduce((a, k) => a + f.nepQ[k][11], 0) * 12 / Math.max(0.5, 1 - ceded);

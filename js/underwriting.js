@@ -71,7 +71,7 @@
 
         const nb0 = cfg.policies0 * (1 - cfg.ret0) / 12;
         const mktMult = 1 + C.marketing.maxLift * Math.tanh(C.marketing.slope * (pol.marketing - 1));
-        const nb = nb0 * Math.pow(1 / rel, cfg.elNB) * app.vol * mktMult * ratingVol(s) * launchPush(s, P) * (1 + 0.03 * R.normal(s.rng));
+        const nb = nb0 * Math.pow(1 / rel, cfg.elNB) * app.vol * mktMult * ratingVol(s) * launchPush(s, P) * NS.helpers.nbMult(s) * (1 + 0.03 * R.normal(s.rng));
 
         P.policies = start - lapses + nb;
         P.retention = ret;

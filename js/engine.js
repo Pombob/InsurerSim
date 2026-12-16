@@ -8,7 +8,7 @@
   'use strict';
   const NS = root.InsurerSim, R = NS.R, C = NS.Config;
 
-  const ORDER = ['market', 'underwriting', 'claims', 'reinsurance', 'investments', 'regulation', 'finance', 'capital', 'rating'];
+  const ORDER = ['scenario', 'market', 'underwriting', 'claims', 'reinsurance', 'investments', 'regulation', 'finance', 'capital', 'rating'];
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
   function defaultPolicy() {
@@ -104,6 +104,56 @@
       return rec;
     },
 
+    /** The calendar date (year, month index) of month number t since the start. */
+    dateAt(s, t) { const m0 = C.start.month + t; return { y: C.start.year + Math.floor(m0 / 12), m: m0 % 12 }; },
+
+    /** Notices from scripted injects wait for the player; a new run clears them. */
+    ackNotices(s) { if (s.scen) s.scen.unseen = []; },
+
+    /** What the emergency actions allow right now (they are off unless the profile enables them). */
+    emergencyStatus(s) {
+      const em = C.emergency, S = NS.helpers.scenState(s);
+      const injected = S.fired.length > 0, year = s.date.y;
+      const top = { enabled: !!em.topUp.enabled, available: false, reason: '', options: [], bought: s.rein.topUp || null };
+      if (top.enabled) {
+        if (s.over) top.reason = 'The game has ended.';
+        else if (em.topUp.afterInject && !injected) top.reason = 'Reinsurers will only quote emergency cover once something has happened.';
+        else if (s.rein.topUp) top.reason = 'You have already bought emergency cover this year.';
+        else { top.available = true; top.options = em.topUp.limits.map((lim) => ({ lim, price: NS.modules.reinsurance.topUpPrice(s, lim) })); }
+      }
+      const lockLeft = s.divLockUntil !== undefined ? Math.max(0, s.divLockUntil - s.t) : 0;
+      const div = { enabled: !!em.dividendSuspend.enabled, available: false, reason: '', lockLeft, lockMonths: em.dividendSuspend.lockMonths, penalty: em.dividendSuspend.pricePenalty };
+      if (div.enabled) {
+        if (s.over) div.reason = 'The game has ended.';
+        else if (lockLeft > 0) div.reason = 'Dividends are already suspended for ' + lockLeft + ' more month' + (lockLeft > 1 ? 's' : '') + '.';
+        else div.available = true;
+      }
+      return { top, div, year };
+    },
+
+    /** Buy emergency catastrophe cover (£m of extra limit) for the rest of the calendar year. Returns { ok, message }. */
+    buyTopUp(s, lim) {
+      const st = Engine.emergencyStatus(s).top;
+      if (!st.enabled) return { ok: false, message: 'Emergency cover is not available in this game.' };
+      if (!st.available) return { ok: false, message: st.reason };
+      const opt = st.options.find((o) => o.lim === lim);
+      if (!opt) return { ok: false, message: 'That amount is not on offer.' };
+      s.rein.topUp = { lim, price: opt.price, t: s.t };
+      s.rein.topUpDue = opt.price; // charged at the next monthly close
+      s.log.push({ t: s.t, label: label(s.date), text: 'Bought £' + lim + 'm of emergency catastrophe cover for the rest of ' + s.date.y + ' for £' + opt.price.toFixed(1) + 'm.' });
+      return { ok: true, message: 'Bought £' + lim + 'm of emergency cover for £' + opt.price.toFixed(1) + 'm, payable at the next close. It runs to the end of the year.' };
+    },
+
+    /** Suspend dividends at once: the declared dividend is cancelled, none can be paid for lockMonths, and the share price carries a distress discount meanwhile. */
+    suspendDividend(s) {
+      const st = Engine.emergencyStatus(s).div;
+      if (!st.enabled) return { ok: false, message: 'Suspending the dividend is not an option in this game.' };
+      if (!st.available) return { ok: false, message: st.reason };
+      s.divLockUntil = s.t + st.lockMonths; s.policy.dividendQ = 0; s.divDeclared = 0;
+      s.log.push({ t: s.t, label: label(s.date), text: 'Suspended the dividend for ' + st.lockMonths + ' months.' });
+      return { ok: true, message: 'Dividend suspended for ' + st.lockMonths + ' months. Investors will mark the share price down by about ' + (st.penalty * 100).toFixed(0) + '% while it lasts.' };
+    },
+
     /** Is the reinsurance renewal window open? At the very start, and while December is the next month to play. */
     reinWindowOpen(s) { return s.t === 0 || s.date.m === 11; },
 
@@ -115,6 +165,11 @@
       const m = s.date.m;
       let n = mode === '1' ? 1 : mode === 'q' ? 3 - (m % 3) : 12 - m;
       if (m < 11 && m + n > 11) n = 11 - m;
+      if (C.scenario) { // a run also stops after any month that brings a scripted inject, so the player can respond before it carries on
+        const S = NS.helpers.scenState(s);
+        const due = C.scenario.injects.filter((i) => S.fired.indexOf(i.id) < 0 && i.at >= s.t && i.at < s.t + n).map((i) => i.at);
+        if (due.length) n = Math.min(n, Math.min.apply(null, due) - s.t + 1);
+      }
       if (s.term > 0) n = Math.min(n, s.term - s.t);
       return Math.max(1, n);
     },
@@ -209,8 +264,18 @@
       }
       const nepAll = H.reduce((a, x) => a + x.nep, 0);
       const best = years.reduce((a, y) => (!a || y.profit > a.profit ? y : a), null), worst = years.reduce((a, y) => (!a || y.profit < a.profit ? y : a), null);
+      let stress = null;
+      if (C.scenario) {
+        const S = NS.helpers.scenState(s);
+        if (S.firstAt !== null && H.length > S.firstAt) {
+          const win = H.slice(S.firstAt), low = win.reduce((a, x) => (x.cov < a.cov ? x : a), win[0]);
+          stress = { title: C.scenario.title || 'Stress test', from: win[0].label, covBefore: S.firstAt > 0 ? H[S.firstAt - 1].cov : null, minCov: low.cov, minLabel: low.label,
+            injects: S.hist.map((h) => ({ title: h.title, label: Engine.label(Engine.dateAt(s, h.t)) })), passed: !(s.over && !s.over.completed) && low.cov >= C.solvency.red,
+            floorBreached: low.cov < C.solvency.red };
+        }
+      }
       return {
-        months: H.length, tsr, annual, grade, failed, completed: !!(s.over && s.over.completed), price: f.price, price0: f.price0, divPS: f.cumDivPS,
+        stress, months: H.length, tsr, annual, grade, failed, completed: !!(s.over && s.over.completed), price: f.price, price0: f.price0, divPS: f.cumDivPS,
         profit: H.reduce((a, x) => a + x.profit, 0), avgCR: nepAll > 0 ? H.reduce((a, x) => a + x.cr * x.nep, 0) / nepAll : 0,
         avgROE: years.length ? years.reduce((a, y) => a + y.roe, 0) / years.length : 0, minCov: H.reduce((a, x) => Math.min(a, x.cov), 9),
         amberMonths: H.filter((x) => x.cov < C.solvency.amber).length, raises: s.raises || 0, fines: s.reg.fines, incidents: s.reg.incidents,

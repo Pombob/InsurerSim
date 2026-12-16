@@ -204,7 +204,7 @@ if (process.argv.includes('--check')) {
   {
     let cut = 0, cutNoted = 0, paid = 0, minAfter = 9;
     for (let seed = 1; seed <= 8; seed++) {
-      const g = E.newGame(seed, 0); const DV = C.limits.dividendMax; g.policy.dividendQ = DV;
+      const g = E.newGame(seed, 0); const DV = C.limits.dividendMax; g.policy.dividendQ = DV; g.divDeclared = DV;
       for (let i = 0; i < 36 && !g.over; i++) {
         const head = g.cap.headroom;
         E.step(g);
@@ -300,6 +300,139 @@ if (process.argv.includes('--check')) {
       E.step(lo); E.step(hi);
       ok(Math.abs(lo.last.priceRel[k] - hi.last.priceRel[k]) < 1e-9, k + ' price cannot be set beyond its contract range (+' + C.products[k].priceRange[1] + '%)');
     });
+  }
+
+  // Scripted scenario (a stress test): injects land once at their months, runs stop after them, and the emergency actions work
+  if (C.scenario) {
+    const inj = C.scenario.injects, first = Math.min.apply(null, inj.map((i) => i.at)), last = Math.max.apply(null, inj.map((i) => i.at));
+    const g = E.newGame(4, 0);
+    ok(E.runMonths(g, 'y') === 11 && first > 11, 'the first inject is in the future: a run to year end is not cut short in year 1');
+    const stops = [];
+    let guard = 0;
+    while (!g.over && g.t < last + 4 && guard++ < 200) {
+      const n = E.runMonths(g, 'y');
+      for (let i = 0; i < n && !g.over; i++) { E.step(g); if (g.scen.unseen.length) stops.push(g.last.m + ':' + g.scen.unseen.map((u) => u.id).join('+')); }
+      E.ackNotices(g);
+    }
+    const months = inj.map((i) => i.at).filter((v, i, a) => a.indexOf(v) === i);
+    ok(stops.length === months.length, 'each month with scripted events ends a run with a notice (' + stops.length + ' stops for ' + months.length + ' event months)');
+    ok(g.scen.fired.length === inj.length && new Set(g.scen.fired).size === inj.length, 'every inject fired exactly once');
+    ok(inj.every((i) => { const h = g.scen.hist.find((x) => x.id === i.id); return h && h.t === i.at; }), 'injects land in the months the profile says');
+    const ev = g.history.flatMap((h) => h.events.filter((e) => e.scripted));
+    inj.filter((i) => i.effects && i.effects.event).forEach((i) => {
+      const e = ev.find((x) => x.name === i.effects.event.name);
+      ok(!!e && e.gross > 80 && e.gross < 260, 'the scripted storm is a severe but sensible loss for this book (£' + (e ? e.gross.toFixed(0) : '?') + 'm gross, aiming at about 1-in-150)');
+    });
+    const quake = inj.find((i) => i.effects && i.effects.reinsHarden);
+    if (quake) {
+      const a = E.newGame(6, 0), b = E.newGame(6, 0);
+      while (a.t < quake.at) E.step(a);
+      E.step(a); // the inject month
+      const r0 = (() => { while (b.t < quake.at - 1) E.step(b); return b.market.rolIdx; })();
+      ok(a.market.rolIdx > r0 + 0.2, 'reinsurance prices harden after the shock (index ' + r0.toFixed(2) + ' to ' + a.market.rolIdx.toFixed(2) + ')');
+    }
+    // state stays plain data and resumes identically in mid-stress
+    const mid = runGame(9, first + 1, null), copy2 = JSON.parse(JSON.stringify(mid));
+    for (let i = 0; i < 8; i++) { E.step(mid); E.step(copy2); }
+    ok(mid.fin.equity === copy2.fin.equity && JSON.stringify(mid.scen) === JSON.stringify(copy2.scen), 'a game saved in the middle of the stress test resumes identically');
+    // the scorecard reports the lowest coverage during the stress
+    const full = E.newGame(2, C.scoring.defaultTerm);
+    while (!full.over) { const n = E.runMonths(full, 'y'); for (let i = 0; i < n && !full.over; i++) E.step(full); E.ackNotices(full); }
+    const sc = E.scorecard(full);
+    ok(sc.stress && Math.abs(sc.stress.minCov - full.history.slice(first).reduce((a, h) => Math.min(a, h.cov), 9)) < 1e-12, 'the scorecard reports the lowest coverage reached from the first event on (' + (sc.stress ? pct(sc.stress.minCov, 0) : 'none') + ')');
+  }
+
+  // Emergency actions (when a profile switches them on)
+  if (C.emergency.topUp.enabled && C.scenario) {
+    const first = Math.min.apply(null, C.scenario.injects.map((i) => i.at));
+    const g = E.newGame(3, 0);
+    ok(!E.emergencyStatus(g).top.available && !E.buyTopUp(g, C.emergency.topUp.limits[0]).ok, 'emergency cover cannot be bought before anything has gone wrong');
+    while (g.t <= first) E.step(g);
+    const st = E.emergencyStatus(g).top;
+    ok(st.available && st.options.length === C.emergency.topUp.limits.length, 'emergency cover is offered once an event has landed');
+    const lim = C.emergency.topUp.limits[C.emergency.topUp.limits.length - 1], price = st.options.find((o) => o.lim === lim).price;
+    const normal = NS.modules.reinsurance.rolFor(g, g.rein.active.ret, g.rein.active.lim) * lim;
+    ok(price > 1.5 * normal, 'emergency cover costs well over the normal price (£' + price.toFixed(1) + 'm against £' + normal.toFixed(1) + 'm for a full year at normal rates)');
+    const eq0 = g.fin.equity, lim0 = NS.modules.reinsurance.limNow(g);
+    ok(E.buyTopUp(g, lim).ok && !E.buyTopUp(g, lim).ok, 'emergency cover can be bought once a year');
+    ok(NS.modules.reinsurance.limNow(g) === lim0 + lim, 'the catastrophe limit in force rises by the amount bought');
+    E.step(g);
+    ok(Math.abs(g.last.detail.re.topUpPrem - price) < 1e-9, 'the premium is charged once, at the next close');
+    E.step(g);
+    ok(g.last.detail.re.topUpPrem === 0, 'and not again');
+    // it is worth having when a big loss follows: paired games, same seed, one with cover
+    let better = 0, n = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const a = E.newGame(seed, 0), b = E.newGame(seed, 0);
+      [a, b].forEach((x) => { x.policy.reins.lim = C.reins.limOptions[0]; });
+      while (a.t <= first) { E.step(a); E.step(b); }
+      E.buyTopUp(b, lim);
+      let ea = 0, eb = 0;
+      for (let i = 0; i < 4; i++) { E.step(a); E.step(b); a.last.events.forEach((e) => { ea += e.net; }); b.last.events.forEach((e) => { eb += e.net; }); }
+      if (ea > 0) { n++; if (eb < ea) better++; }
+    }
+    ok(n > 0 && better === n, 'emergency cover lowers the net cost of storms that follow (' + better + ' of ' + n + ' games with a storm)');
+    const r = E.newGame(8, 0);
+    while (r.date.m !== 5 || r.date.y !== C.start.year + 1) E.step(r);
+    E.buyTopUp(r, lim);
+    while (r.date.m !== 0) E.step(r);
+    E.step(r);
+    ok(r.rein.topUp === null, 'emergency cover lapses at the next 1 January');
+  }
+  if (C.emergency.dividendSuspend.enabled) {
+    const d = C.emergency.dividendSuspend;
+    const g = E.newGame(5, 0);
+    g.policy.dividendQ = 10; g.divDeclared = 10;
+    while (g.date.m !== 4) E.step(g); // two months before a quarter end
+    ok(E.suspendDividend(g).ok && g.policy.dividendQ === 0 && g.divDeclared === 0, 'suspending the dividend cancels the declared payment at once');
+    ok(!E.suspendDividend(g).ok, 'it cannot be suspended twice');
+    const fa = g.fin.price;
+    let paid = 0;
+    for (let i = 0; i < d.lockMonths; i++) { g.policy.dividendQ = 10; E.step(g); paid += g.last.div; }
+    ok(paid === 0, 'no dividend is paid while it is suspended, even if the player sets one (' + d.lockMonths + ' months)');
+    const lo = g.fin.price;
+    ok(E.emergencyStatus(g).div.lockLeft === 0, 'the lock ends after its term');
+    if (C.dividend.declaredAhead) {
+      const h = E.newGame(5, 0);
+      h.policy.dividendQ = 10; h.divDeclared = 10;
+      while (h.date.m !== 3) E.step(h);
+      h.policy.dividendQ = 0; // changed after the last quarter end, so the declared 10 is still paid at the next one
+      while (!h.last || h.last.m !== 5) E.step(h);
+      ok(h.last.m === 5 && h.last.div > 0, 'with dividends declared ahead, a change of mind only bites a quarter later');
+    }
+  }
+
+  // Profile-specific calibration guards
+  if (profile === 'lirect-dine') {
+    const s1 = E.newGame(1, 0);
+    const pol = C.keys.reduce((a, k) => a + C.products[k].policies0, 0) / 1000;
+    ok(Math.abs(C.openingGWP - 3732) < 40, 'opening premium matches the published £3.73bn (£' + C.openingGWP.toFixed(0) + 'm)');
+    ok(Math.abs(pol - 8827) < 5, 'in-force policies match the published 8.8m (' + pol.toFixed(0) + 'k)');
+    ok(s1.cap.cov > 1.85 && s1.cap.cov < 2.05, 'opening solvency coverage is near the published 195% (' + pct(s1.cap.cov, 0) + ')');
+    ok(s1.fin.investments > 5200 && s1.fin.investments < 5700, 'opening invested assets are near the published £5.4bn (£' + s1.fin.investments.toFixed(0) + 'm)');
+    const pr = [], crs = [];
+    for (let seed = 1; seed <= 30; seed++) { const g = runGame(seed, 60); const t = yearTable(g); pr.push(mean(t.map((y) => y.profit))); crs.push(mean(t.map((y) => y.cr))); }
+    ok(mean(pr) > 120 && mean(pr) < 300, 'a typical year earns about £200m after tax, like the published turnaround year (£' + m1(mean(pr)) + 'm)');
+    ok(mean(crs) > 0.95 && mean(crs) < 1.02, 'the net combined ratio sits near 98-100% (' + pct(mean(crs)) + ')');
+  }
+  if (C.scenario) {
+    let over = 0, low = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const g = E.newGame(seed, 0); let minCov = 9;
+      for (let i = 0; i < 36 && !g.over; i++) { E.step(g); if (i >= 16) minCov = Math.min(minCov, g.cap.cov); }
+      if (g.over && !g.over.completed) over++;
+      if (minCov < C.solvency.red) low++;
+    }
+    ok(over <= 3, 'a player who changes nothing survives the stress test (' + over + ' of 40 games ended early)');
+    ok(low <= 6, 'and keeps coverage above 100% in most games (' + (40 - low) + ' of 40)');
+    let noRI = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const g = E.newGame(seed, 0);
+      Object.assign(g.policy.reins, { qs: 0, ret: C.reins.retOptions[C.reins.retOptions.length - 1], lim: C.reins.limOptions[0] });
+      for (let i = 0; i < 36 && !g.over; i++) E.step(g);
+      if (g.over && !g.over.completed) noRI++;
+    }
+    ok(noRI >= 10, 'going into the stress test with no reinsurance usually ends the game (' + noRI + ' of 20)');
   }
 
   // A reckless strategy can end in regulatory intervention

@@ -41,6 +41,7 @@
         nepQ: {}, profitQ: [],
       };
       KEYS.forEach((k) => { s.fin.nepQ[k] = []; });
+      s.divDeclared = s.policy.dividendQ;
       rebalance(s);
       s.fin.price0 = s.fin.price = s.fin.equity / s.fin.shares;
       KEYS.forEach((k) => {
@@ -60,7 +61,7 @@
       const acq = sum('acq'), mkt = sum('mkt');
       const oh = sum('oh'), levy = sum('levy');
       const expenses = acq + mkt + oh + levy + cl.lae - re.commission;
-      const reinsCost = re.catPrem + re.reinstPrem + re.schemeCost;
+      const reinsCost = re.catPrem + re.reinstPrem + re.schemeCost + re.topUpPrem + re.reinsLoss;
       const uw = nep - netInc - expenses - reinsCost;
       const interest = C.subDebt * C.subDebtRate / 12;
       const pretax = uw + inv.income - interest - ctx.reg.cost;
@@ -69,8 +70,15 @@
 
       // Dividends at quarter end, if the PRA would be comfortable: coverage must stay above amber now, and above floor + stress after paying.
       let div = 0;
-      if ([2, 5, 8, 11].indexOf(month) >= 0 && s.policy.dividendQ > 0) {
-        const cov = s.cap ? s.cap.cov : 9, req = s.policy.dividendQ;
+      const qEnd = [2, 5, 8, 11].indexOf(month) >= 0;
+      const locked = s.divLockUntil !== undefined && s.t < s.divLockUntil; // dividends suspended by management (see Engine.suspendDividend)
+      // With declaredAhead the dividend paid is the one set a quarter earlier, so a change only bites a quarter later.
+      const lagged = C.dividend.declaredAhead;
+      const due = lagged ? (s.divDeclared === undefined ? s.policy.dividendQ : s.divDeclared) : s.policy.dividendQ;
+      if (qEnd && locked) {
+        if (due > 0 || s.policy.dividendQ > 0) ctx.notes.push('Dividends are suspended until ' + NS.Engine.label(NS.Engine.dateAt(s, s.divLockUntil)) + ': nothing was paid this quarter.');
+      } else if (qEnd && due > 0) {
+        const cov = s.cap ? s.cap.cov : 9, req = due;
         const allowed = s.cap && s.cap.headroom !== undefined ? Math.max(0, s.cap.headroom + profit) : req;
         if (cov < C.solvency.amber) ctx.notes.push('Dividend of £' + req.toFixed(0) + 'm withheld: Solvency UK coverage is below the ' + (C.solvency.amber * 100).toFixed(0) + '% the PRA expects before distributions.');
         else {
@@ -78,6 +86,7 @@
           if (div < req - 1e-9) ctx.notes.push('PRA dividend assessment: you asked to pay £' + req.toFixed(0) + 'm but only £' + div.toFixed(0) + 'm was allowed. After the payment and a bad year the PRA wants coverage to stay above ' + ((C.pra.divFloor + C.pra.divStress) * 100).toFixed(0) + '%.');
         }
       }
+      if (qEnd) s.divDeclared = locked ? 0 : s.policy.dividendQ; // declared now, for payment at the next quarter end
       f.equity += profit - div;
       f.cumDivPS += div / f.shares;
 
@@ -111,7 +120,8 @@
       const pb = R.clamp(1 + 2 * (roe - C.coe) + gterm - volPen, 0.7, 1.6);
       const cov = s.cap ? s.cap.cov : 1.7;
       const solvPen = R.clamp(0.7 + (cov - 1.0), 0.5, 1);
-      const target = pb * solvPen * f.equity / f.shares;
+      const sigPen = s.divLockUntil !== undefined && s.t < s.divLockUntil ? C.emergency.dividendSuspend.pricePenalty : 0; // a suspended dividend reads as distress
+      const target = pb * solvPen * (1 - sigPen) * f.equity / f.shares;
       f.price = Math.max(0.01, f.price + 0.18 * (target - f.price) + 0.012 * f.price * R.normal(r));
 
       ctx.fin = { earned, written, nep, netInc, expenses, reinsCost, uw, invIncome: inv.income, interest, regCost: ctx.reg.cost, pretax, tax, profit, div, roe, pb, volRatio,
