@@ -1,0 +1,98 @@
+/*
+ * Config loader. Builds NS.Config from the active PROFILE (see js/profiles/ and docs/PROFILES.md).
+ *
+ * Which profile: ?profile=name in the URL (browser), or globalThis.InsurerSimProfile (tests). Default: 'default'.
+ * A profile may say `extends: 'other'` and list only what differs. Merge rules: objects merge, arrays are replaced,
+ * and null deletes (for example `products: { home: null }` removes the home book).
+ *
+ * Everything else in the engine reads NS.Config. No product names are hard-coded anywhere: modules loop over Config.keys.
+ */
+(function (root) {
+  'use strict';
+  const NS = (root.InsurerSim = root.InsurerSim || {});
+  NS.profiles = NS.profiles || {};
+
+  const RESERVED = ['overview', 'claims', 'reins', 'invest', 'finance', 'risk', 'past', 'help', 'board'];
+  const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
+
+  /** Cumulative % of a month's claims paid by development month (age 0 = end of accident month). */
+  function buildPattern(head, len, residual) {
+    const cum = head.slice();
+    const n = len - head.length;
+    const k = 1 - Math.pow(residual, 1 / n);
+    let c = head[head.length - 1];
+    for (let i = 0; i < n; i++) { c += (1 - c) * k; cum.push(c); }
+    cum[len - 1] = 1;
+    return cum;
+  }
+
+  function clone(x) {
+    if (Array.isArray(x)) return x.map(clone);
+    if (isObj(x)) { const o = {}; Object.keys(x).forEach((k) => { o[k] = clone(x[k]); }); return o; }
+    return x;
+  }
+
+  function merge(base, over) {
+    const out = clone(base);
+    Object.keys(over).forEach((k) => {
+      const o = over[k];
+      if (o === null) delete out[k];
+      else if (isObj(o) && isObj(out[k])) out[k] = merge(out[k], o);
+      else out[k] = clone(o);
+    });
+    return out;
+  }
+
+  function resolve(name, seen) {
+    seen = seen || [];
+    const p = NS.profiles[name];
+    if (!p) throw new Error('Unknown profile "' + name + '". Available: ' + Object.keys(NS.profiles).join(', '));
+    if (seen.indexOf(name) >= 0) throw new Error('Profile "extends" loop: ' + seen.concat(name).join(' > '));
+    const own = Object.assign({}, p); delete own.extends;
+    if (name === 'default' && !p.extends) return clone(own);
+    return merge(resolve(p.extends || 'default', seen.concat(name)), own);
+  }
+
+  function activeName() {
+    if (root.InsurerSimProfile) return root.InsurerSimProfile;
+    try {
+      if (root.location && root.location.search) {
+        const p = new URLSearchParams(root.location.search).get('profile');
+        if (p) return p;
+      }
+    } catch (e) { /* ignore */ }
+    return 'default';
+  }
+
+  function build() {
+    let name = activeName(), missing = null;
+    if (!NS.profiles[name]) { missing = name; name = 'default'; }
+    const cfg = resolve(name);
+    cfg.profileName = name;
+    cfg.profileMissing = missing;
+
+    // Product order: profile's productOrder first (ignoring removed products), then any others.
+    const ord = (cfg.productOrder || []).filter((k) => cfg.products[k]);
+    cfg.keys = ord.concat(Object.keys(cfg.products).filter((k) => ord.indexOf(k) < 0));
+    if (!cfg.keys.length) throw new Error('Profile "' + name + '" has no products.');
+
+    const need = ['name', 'policies0', 'price0', 'ret0', 'elNB', 'elRet', 'attrFreq', 'attrSev', 'largeFreq', 'largeMean', 'largeSigma', 'aggNoise', 'lae',
+      'inflMean', 'inflVol', 'acqNew', 'acqRen', 'mktBase', 'ohPerPolicy', 'levy', 'sigmaPrem', 'sigmaRes', 'season', 'payout'];
+    cfg.keys.forEach((k) => {
+      const p = cfg.products[k];
+      if (RESERVED.indexOf(k) >= 0) throw new Error('Product key "' + k + '" is reserved for a screen name.');
+      need.forEach((f) => { if (p[f] === undefined) throw new Error('Product "' + k + '" is missing "' + f + '".'); });
+      if (p.season.length !== 12) throw new Error('Product "' + k + '" season needs 12 values.');
+      p.key = k;
+      p.perils = p.perils || [];
+      p.perils.forEach((pk) => { if (!cfg.perils || !cfg.perils[pk]) throw new Error('Product "' + k + '" uses unknown peril "' + pk + '".'); });
+      p.pattern = buildPattern(p.payout.head, p.payout.len, p.payout.residual);
+    });
+    cfg.openingGWP = cfg.keys.reduce((a, k) => a + cfg.products[k].policies0 * cfg.products[k].price0, 0) / 1e6;
+    cfg.hasPerils = cfg.keys.some((k) => cfg.products[k].perils.length > 0);
+    return cfg;
+  }
+
+  NS.util = { buildPattern, merge };
+  NS.Config = build();
+})(typeof globalThis !== 'undefined' ? globalThis : this);

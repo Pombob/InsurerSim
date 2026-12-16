@@ -1,0 +1,102 @@
+/*
+ * Finance module: monthly P&L, tax, dividends, balance sheet and share price.
+ * Simplification: equity is rolled forward from profit, and invested assets are the balancing item
+ * (equity + liabilities - reinsurance assets), rather than a full double-entry ledger.
+ */
+(function (root) {
+  'use strict';
+  const NS = root.InsurerSim, R = NS.R, C = NS.Config;
+  const KEYS = C.keys;
+  NS.modules = NS.modules || {};
+
+  function reservesNow(s) {
+    let gross = 0, ceded = 0;
+    KEYS.forEach((k) => {
+      const pat = C.products[k].pattern;
+      s.cohorts[k].forEach((co) => {
+        const rs = co.booked - co.paid;
+        const c = pat[Math.max(0, Math.min(co.age - 1, pat.length - 1))];
+        gross += rs; ceded += rs * co.qs + co.catRec * (1 - c);
+      });
+    });
+    return { gross, ceded };
+  }
+
+  function rebalance(s) {
+    const f = s.fin;
+    f.upr = KEYS.reduce((a, k) => a + s.prod[k].upr, 0);
+    f.riUPR = s.rein.riUPR;
+    f.investments = f.equity + C.subDebt + f.grossRes + f.upr + f.otherLiab - f.riRes - f.riUPR;
+  }
+
+  NS.modules.finance = {
+    id: 'finance',
+    reservesNow,
+
+    init(s) {
+      const rs = reservesNow(s);
+      s.fin = {
+        equity: C.equity0, shares: C.shares0, cumDivPS: 0, otherLiab: C.otherLiab0,
+        grossRes: rs.gross, riRes: rs.ceded, upr: 0, riUPR: 0, investments: 0,
+        nepQ: {}, profitQ: [],
+      };
+      KEYS.forEach((k) => { s.fin.nepQ[k] = []; });
+      rebalance(s);
+      s.fin.price0 = s.fin.price = s.fin.equity / s.fin.shares;
+      KEYS.forEach((k) => {
+        const cfg = C.products[k];
+        const m = cfg.policies0 * cfg.price0 / 12 / 1e6 * (1 - C.reins.qs0);
+        for (let i = 0; i < 12; i++) s.fin.nepQ[k].push(m);
+      });
+    },
+
+    step(s, ctx) {
+      const f = s.fin, u = ctx.u, cl = ctx.cl, re = ctx.re, inv = ctx.inv, month = s.date.m, r = s.rng;
+      const sum = (field) => KEYS.reduce((a, k) => a + u[k][field], 0);
+      const earned = sum('earned');
+      const written = sum('written');
+      const nep = earned - re.cededEarned;
+      const netInc = cl.grossInc - cl.cededInc;
+      const acq = sum('acq'), mkt = sum('mkt');
+      const oh = sum('oh'), levy = sum('levy');
+      const expenses = acq + mkt + oh + levy + cl.lae - re.commission;
+      const reinsCost = re.catPrem + re.reinstPrem;
+      const uw = nep - netInc - expenses - reinsCost;
+      const interest = C.subDebt * C.subDebtRate / 12;
+      const pretax = uw + inv.income - interest - ctx.reg.cost;
+      const tax = pretax * C.taxRate;
+      const profit = pretax - tax;
+
+      // Dividends at quarter end, if the regulator would be comfortable.
+      let div = 0;
+      if ([2, 5, 8, 11].indexOf(month) >= 0 && s.policy.dividendQ > 0) {
+        const cov = s.cap ? s.cap.cov : 9;
+        if (cov >= C.solvency.amber) div = Math.min(s.policy.dividendQ, Math.max(0, f.equity + profit));
+        else ctx.notes.push('Dividend of £' + s.policy.dividendQ.toFixed(0) + 'm withheld: Solvency UK coverage is below the ' + (C.solvency.amber * 100).toFixed(0) + '% the PRA expects before distributions.');
+      }
+      f.equity += profit - div;
+      f.cumDivPS += div / f.shares;
+
+      f.grossRes = cl.grossRes; f.riRes = cl.cededRes;
+      f.otherLiab = C.otherLiab0 * Math.max(0.5, earned * 12 / C.openingGWP);
+      rebalance(s);
+
+      const rho = earned > 0 ? re.cededEarned / earned : 0;
+      KEYS.forEach((k) => { f.nepQ[k].push(u[k].earned * (1 - rho)); f.nepQ[k].shift(); });
+
+      // Share price: moves toward book value x justified price-to-book (from return on equity).
+      f.profitQ.push(profit); if (f.profitQ.length > 24) f.profitQ.shift();
+      // Trailing 24-month return on equity; early on, missing months are padded with a typical 9% so one month cannot swing the price.
+      const padMonths = 24 - f.profitQ.length;
+      const roe = (f.profitQ.reduce((a, b) => a + b, 0) + padMonths * f.equity * 0.09 / 12) / 24 * 12 / f.equity;
+      const pb = R.clamp(1 + 2 * (roe - C.coe), 0.7, 1.6);
+      const cov = s.cap ? s.cap.cov : 1.7;
+      const solvPen = R.clamp(0.7 + (cov - 1.0), 0.5, 1);
+      const target = pb * solvPen * f.equity / f.shares;
+      f.price = Math.max(0.01, f.price + 0.18 * (target - f.price) + 0.012 * f.price * R.normal(r));
+
+      ctx.fin = { earned, written, nep, netInc, expenses, reinsCost, uw, invIncome: inv.income, interest, regCost: ctx.reg.cost, pretax, tax, profit, div, roe, pb,
+        acq, mkt, oh, levy, lae: cl.lae, commission: re.commission };
+    },
+  };
+})(typeof globalThis !== 'undefined' ? globalThis : this);
