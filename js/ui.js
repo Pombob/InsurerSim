@@ -228,7 +228,7 @@
       '<tr><td>Net prior-period movement</td><td>' + (ttm.length ? signed(at.dev) + 'm' : '—') + '</td></tr></table>' +
       spark(rows.slice(-24).map((r) => r.devPrior), 'Prior-period reserve movement (monthly)') + '</div></div>' +
       '<div class="panel"><h2>Weather &amp; catastrophe events</h2>' + (evs.length
-        ? '<div class="table-wrap"><table><tr><th>When</th><th>Event</th><th>Gross loss</th><th>Reinsurance recovery</th><th>Net to you</th></tr>' + evs.map((x) => '<tr><td>' + x.label + '</td><td>' + x.e.name + '</td><td>' + money(x.e.gross) + '</td><td>' + money(x.e.rec) + '</td><td>' + money(x.e.net) + '</td></tr>').join('') + '</table></div>'
+        ? '<div class="table-wrap"><table><tr><th>When</th><th>Event</th><th>Lines hit</th><th>Gross loss</th><th>Reinsurance recovery</th><th>Net to you</th></tr>' + evs.map((x) => '<tr><td>' + x.label + '</td><td>' + x.e.name + '</td><td>' + Object.keys(x.e.lines || {}).filter((k) => x.e.lines[k] > 0).map((k) => C.products[k].name + ' ' + money(x.e.lines[k])).join(', ') + '</td><td>' + money(x.e.gross) + '</td><td>' + money(x.e.rec) + '</td><td>' + money(x.e.net) + '</td></tr>').join('') + '</table></div>'
         : '<p class="muted">' + (C.hasPerils ? 'No storms, floods or other catastrophe events yet. Winter is the dangerous season for property books.' : 'This profile has no catastrophe perils.') + '</p>') + '</div>';
   };
 
@@ -243,10 +243,17 @@
       select('reins.qs', 'Quota share', C.reins.qsOptions.map((v) => [v, pct(v, 0) + ' of all premium and claims ceded']), 'Frees up capital and smooths results, but gives away profit and investment income. Ceding commission is ' + pct(C.reins.qsCommission, 1) + '.', !open, true) +
       select('reins.ret', 'Catastrophe retention', C.reins.retOptions.map((v) => [v, '£' + v + 'm per event']), 'Storm and flood losses below this are yours.', !open, true) +
       select('reins.lim', 'Catastrophe limit', C.reins.limOptions.map((v) => [v, '£' + v + 'm of cover']), 'Cover above the retention, with one reinstatement.', !open, true) +
+      Object.keys(C.perils).filter((pk) => C.perils[pk].scheme && C.keys.some((k) => (C.products[k].cededPerils || []).indexOf(pk) >= 0)).map((pk) => {
+        const sc = C.perils[pk].scheme, ind = rm.schemeIndication(s, pk, sc.levels[p.scheme[pk]].cede);
+        return select('reins.scheme.' + pk, sc.label + ' ceding', sc.levels.map((l, i) => [i, l.label + ' (' + pct(l.cede, 0) + ' of eligible ' + C.perils[pk].label.toLowerCase() + ' losses)']),
+          'Standard is ' + pct(sc.levels[sc.default].cede, 0) + '. Ceding more shrinks your ' + C.perils[pk].label.toLowerCase() + ' tail and the capital it needs, but costs premium: ' +
+          (Math.abs(ind.cost) < 0.005 ? 'the standard level adds nothing to the market price.' : ind.cost > 0 ? 'about ' + money(ind.cost, 1) + ' a year more than standard.' : 'about ' + money(-ind.cost, 1) + ' a year less than standard, for more risk.'), !open, true);
+      }).join('') +
       '<table><tr><td>Indicative cat XL rate on line</td><td>' + pct(quote, 2) + '</td></tr><tr><td>Indicative annual cat XL premium</td><td>' + money(quote * p.lim, 2) + '</td></tr>' +
       '<tr><td>Reinsurance market tightness</td><td>' + f1(s.market.rolIdx, 2) + '× (rises after big losses)</td></tr></table></div>' +
       '<div class="panel"><h2>Current contract</h2><table>' +
       '<tr><td>Quota share</td><td>' + pct(a.qs, 0) + '</td></tr><tr><td>Cat XL</td><td>£' + a.lim + 'm excess of £' + a.ret + 'm</td></tr>' +
+      Object.keys(a.scheme || {}).filter((pk) => C.keys.some((k) => (C.products[k].cededPerils || []).indexOf(pk) >= 0)).map((pk) => '<tr><td>' + C.perils[pk].scheme.label + ' ceded</td><td>' + pct(a.scheme[pk], 0) + ' of eligible losses</td></tr>').join('') +
       '<tr><td>Rate on line (locked)</td><td>' + pct(a.rol, 2) + '</td></tr><tr><td>Annual cat XL premium</td><td>' + money(a.lim * a.rol, 2) + '</td></tr>' +
       '<tr><td>Cat recoveries this year</td><td>' + money(s.rein.recYTD) + ' of ' + money(2 * a.lim, 0) + ' aggregate cap</td></tr>' +
       '<tr><td>Premium ceded last month</td><td>' + (L ? money(L.cededEarned, 2) : '—') + '</td></tr>' +

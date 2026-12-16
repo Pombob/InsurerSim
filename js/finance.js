@@ -60,7 +60,7 @@
       const acq = sum('acq'), mkt = sum('mkt');
       const oh = sum('oh'), levy = sum('levy');
       const expenses = acq + mkt + oh + levy + cl.lae - re.commission;
-      const reinsCost = re.catPrem + re.reinstPrem;
+      const reinsCost = re.catPrem + re.reinstPrem + re.schemeCost;
       const uw = nep - netInc - expenses - reinsCost;
       const interest = C.subDebt * C.subDebtRate / 12;
       const pretax = uw + inv.income - interest - ctx.reg.cost;

@@ -88,7 +88,16 @@
       p.perils.forEach((pk) => { if (!cfg.perils || !cfg.perils[pk]) throw new Error('Product "' + k + '" uses unknown peril "' + pk + '".'); });
       p.pattern = buildPattern(p.payout.head, p.payout.len, p.payout.residual);
     });
-    const sections = { handling: ['leakMax', 'leakSlope', 'laeExp', 'retPerStep'], marketing: ['maxLift', 'slope'], valuation: ['growthWeight', 'growthClamp'],
+    Object.keys(cfg.perils || {}).forEach((pk) => {
+      const sc = cfg.perils[pk].scheme;
+      if (!sc) return;
+      if (!Array.isArray(sc.levels) || sc.levels.length < 2 || typeof sc.default !== 'number' || !sc.levels[sc.default] || typeof sc.load !== 'number') throw new Error('Profile "' + name + '": perils.' + pk + '.scheme needs levels (a list of { label, cede }), default (an index into levels) and load.');
+      sc.levels.forEach((l) => { if (typeof l.cede !== 'number' || l.cede < 0 || l.cede >= 1) throw new Error('Profile "' + name + '": perils.' + pk + '.scheme.levels need cede between 0 and 1.'); });
+    });
+    cfg.keys.forEach((k) => (cfg.products[k].cededPerils || []).forEach((pk) => {
+      if (cfg.products[k].perils.indexOf(pk) < 0 || !cfg.perils[pk].scheme) throw new Error('Product "' + k + '": cededPerils "' + pk + '" must be one of its perils and have a scheme.');
+    }));
+    const sections = { correlation: ['inflation'], catHardening: ['slope', 'cap'], handling: ['leakMax', 'leakSlope', 'laeExp', 'retPerStep'], marketing: ['maxLift', 'slope'], valuation: ['growthWeight', 'growthClamp'],
       fca: ['startScore', 'decay', 'fairValueFloor', 'fairValueWeight', 'handlingFloor', 'handlingWeight', 'reviewScore', 'reviewCostPM', 'enforceScore', 'enforceProb', 'scoreAfterFine', 'fineMin', 'fineRange', 'redressMin', 'redressRange', 'incidentProb', 'incidentMin', 'incidentRange'],
       equityRaise: ['cost', 'delay', 'baseDiscount', 'discountSlope', 'discountRefCov', 'maxDiscount', 'cooldown'] };
     Object.keys(sections).forEach((sec) => {

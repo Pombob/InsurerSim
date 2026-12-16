@@ -7,17 +7,40 @@
   const NS = root.InsurerSim, R = NS.R, C = NS.Config;
   NS.modules = NS.modules || {};
 
+  /** Ceded share for each scheme peril, from the chosen level indexes (Flood Re). */
+  const schemeCedes = (levels) => {
+    const out = {};
+    Object.keys(C.perils).forEach((pk) => {
+      const sc = C.perils[pk].scheme;
+      if (sc) out[pk] = sc.levels[levels && levels[pk] !== undefined ? levels[pk] : sc.default].cede;
+    });
+    return out;
+  };
+
   const rolFor = (s, ret, lim) => C.reins.rolBase * C.reins.retFactor[ret] * C.reins.limFactor[lim] * s.market.rolIdx;
 
   NS.modules.reinsurance = {
     id: 'reinsurance',
-    rolFor,
+    rolFor, schemeCedes,
+
+    /** Indicative annual premium (positive) or saving (negative) against the standard level, and the expected gross annual loss it applies to, for ceding `cede` of peril pk. */
+    schemeIndication(s, pk, cede) {
+      const pe = C.perils[pk], cede0 = pe.scheme.levels[pe.scheme.default].cede;
+      let expLoss = 0;
+      C.keys.forEach((k) => {
+        const cfg = C.products[k];
+        if (!NS.helpers.isLive(s, k) || (cfg.cededPerils || []).indexOf(pk) < 0) return;
+        const pp = NS.helpers.perilPP(cfg, pk, 0) * s.prod[k].policies * s.market.infl[k].idx / 1e6;
+        expLoss += pp * pe.prob.reduce((a, b) => a + b, 0);
+      });
+      return { cost: (cede - cede0) * expLoss * (1 + pe.scheme.load), expLoss };
+    },
 
     init(s) {
       const r = C.reins;
       const upr = C.keys.reduce((a, k) => a + s.prod[k].upr, 0);
       s.rein = {
-        active: { qs: r.qs0, ret: r.ret0, lim: r.lim0, rol: rolFor(s, r.ret0, r.lim0) },
+        active: { qs: r.qs0, ret: r.ret0, lim: r.lim0, rol: rolFor(s, r.ret0, r.lim0), scheme: schemeCedes(null) },
         riUPR: r.qs0 * upr,
         recYTD: 0,
       };
@@ -26,7 +49,7 @@
     /** Called in January (and at the very start): pending choices become the live contract. */
     renew(s) {
       const p = s.policy.reins;
-      s.rein.active = { qs: p.qs, ret: p.ret, lim: p.lim, rol: rolFor(s, p.ret, p.lim) };
+      s.rein.active = { qs: p.qs, ret: p.ret, lim: p.lim, rol: rolFor(s, p.ret, p.lim), scheme: schemeCedes(p.scheme) };
       s.rein.recYTD = 0;
     },
 
@@ -52,7 +75,21 @@
       const cededEarned = rho * earned;
       const cededWritten = a.qs * written;
       s.rein.riUPR += cededWritten - cededEarned;
+      // Industry-scheme premium (Flood Re): the cost of ceding more (or the saving from ceding less) than the standard level, which is already priced into the market.
+      let schemeCost = 0;
+      C.keys.forEach((k) => {
+        if (!NS.helpers.isLive(s, k)) return;
+        const cfg = C.products[k];
+        (cfg.cededPerils || []).forEach((pk) => {
+          const pe = C.perils[pk];
+          if (!pe.scheme) return;
+          const cede0 = pe.scheme.levels[pe.scheme.default].cede;
+          const exp = s.prod[k].policies * NS.helpers.perilPP(cfg, pk, 0) * pe.prob[s.date.m] * s.market.infl[k].idx / 1e6; // expected gross loss this month
+          schemeCost += (a.scheme[pk] - cede0) * exp * (1 + pe.scheme.load);
+        });
+      });
       ctx.re = {
+        schemeCost,
         cededWritten, cededEarned,
         commission: C.reins.qsCommission * cededEarned,
         catPrem: a.lim * a.rol / 12,

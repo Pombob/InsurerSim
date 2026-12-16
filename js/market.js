@@ -22,10 +22,11 @@
     step(s) {
       const m = s.market, r = s.rng;
       const zc = R.normal(r);
+      const zi = R.normal(r), rhoI = C.correlation.inflation; // part of every line's inflation shock is shared across the whole market
       KEYS.forEach((k) => {
         const cfg = C.products[k], cy = m.cycle[k], inf = m.infl[k];
         // Claims inflation: mean-reverting annual rate.
-        inf.rate = R.clamp(inf.rate + 0.06 * (cfg.inflMean - inf.rate) + 0.25 * cfg.inflVol * R.normal(r), -0.02, 0.2);
+        inf.rate = R.clamp(inf.rate + 0.06 * (cfg.inflMean - inf.rate) + 0.25 * cfg.inflVol * (Math.sqrt(rhoI) * zi + Math.sqrt(1 - rhoI) * R.normal(r)), -0.02, 0.2);
         inf.idx *= Math.pow(1 + inf.rate, 1 / 12);
         inf.lag += 0.12 * (inf.idx - inf.lag); // competitors reprice with a delay
         inf.assumed += 0.07 * (inf.idx - inf.assumed); // reserving/pricing assumptions lag too

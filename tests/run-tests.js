@@ -105,6 +105,57 @@ if (process.argv.includes('--check')) {
   ok(rg.fin.shares === rc.fin.shares && rg.fin.equity === rc.fin.equity, 'a save made while a raise is pending continues identically');
   ok(!E.raiseCapital(rg, 50).ok, 'the cooldown stops an immediate second raise');
 
+  // Correlations: one weather event hits every exposed line; claims inflation moves together across lines
+  {
+    let events = 0, shared = 0;
+    const dx = {}, last = {};
+    C.keys.forEach((k) => { dx[k] = []; });
+    for (let seed = 1; seed <= 6; seed++) {
+      const g = E.newGame(seed, 0);
+      C.keys.forEach((k) => { last[k] = g.market.infl[k].rate; });
+      for (let i = 0; i < 120 && !g.over; i++) {
+        E.step(g);
+        g.last.events.forEach((e) => {
+          events++;
+          const exposed = C.keys.filter((k) => C.products[k].perils.indexOf(e.peril) >= 0);
+          if (exposed.every((k) => e.lines[k] > 0)) shared++;
+        });
+        C.keys.forEach((k) => { dx[k].push(g.market.infl[k].rate - last[k]); last[k] = g.market.infl[k].rate; });
+      }
+    }
+    ok(events > 0 && shared === events, 'every weather event hits all the lines exposed to that peril (' + shared + ' of ' + events + ' events)');
+    if (C.keys.length >= 2) {
+      const a = dx[C.keys[0]], b = dx[C.keys[1]], ma = mean(a), mb = mean(b);
+      const cov = mean(a.map((x, i) => (x - ma) * (b[i] - mb))), corr = cov / Math.sqrt(mean(a.map((x) => (x - ma) * (x - ma))) * mean(b.map((x) => (x - mb) * (x - mb))));
+      ok(corr > 0.2, 'claims inflation moves together across lines (correlation of monthly changes ' + corr.toFixed(2) + ')');
+    }
+  }
+
+  // Flood Re: ceding more cuts the flood loss on eligible lines and costs extra premium; ceding less does the opposite
+  const schemePerils = Object.keys(C.perils).filter((pk) => C.perils[pk].scheme);
+  const pkS = schemePerils.find((pk) => C.keys.some((k) => (C.products[k].cededPerils || []).indexOf(pk) >= 0));
+  if (pkS) {
+    const pk = pkS, sc = C.perils[pk].scheme, k0 = C.keys.find((k) => (C.products[k].cededPerils || []).indexOf(pk) >= 0);
+    const at = (lvl) => { const g = E.newGame(11, 0); g.policy.reins.scheme[pk] = lvl; return g; };
+    let firstLoss = null, ratioOk = true;
+    const lo = at(0), hi = at(sc.levels.length - 1), mid = at(sc.default);
+    let costLo = 0, costHi = 0, costMid = 0, seen = 0;
+    for (let i = 0; i < 36 && !lo.over && !hi.over && !mid.over; i++) {
+      E.step(lo); E.step(hi); E.step(mid);
+      costLo += lo.last.detail.re.schemeCost; costHi += hi.last.detail.re.schemeCost; costMid += mid.last.detail.re.schemeCost;
+      lo.last.events.forEach((e, j) => {
+        if (e.peril !== pk) return;
+        const eh = hi.last.events[j];
+        seen++;
+        ratioOk = ratioOk && Math.abs(eh.lines[k0] / e.lines[k0] - (1 - sc.levels[sc.levels.length - 1].cede) / (1 - sc.levels[0].cede)) < 1e-9;
+      });
+    }
+    ok(Math.abs(costMid) < 1e-9, 'the standard Flood Re level has no extra premium');
+    ok(costHi > 0 && costLo < 0, 'ceding more costs premium and ceding less saves it (£' + costHi.toFixed(1) + 'm and £' + costLo.toFixed(1) + 'm over three years)');
+    ok(seen > 0 && ratioOk, 'the same flood is smaller on an eligible line when more is ceded (' + seen + ' floods compared)');
+    ok(hi.cap.parts.cat < lo.cap.parts.cat, 'ceding more lowers the catastrophe capital requirement');
+  }
+
   // The reinsurance renewal window is never skipped: runs stop with December still to play
   {
     const wg = E.newGame(2, 0);

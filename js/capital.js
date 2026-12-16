@@ -7,6 +7,7 @@
   const NS = root.InsurerSim, R = NS.R, C = NS.Config;
   const KEYS = C.keys;
   NS.modules = NS.modules || {};
+  const H = () => NS.helpers;
 
   function compute(s, cl) {
     const f = s.fin, a = s.rein.active, rho = C.solvency.corr;
@@ -25,14 +26,18 @@
     for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) cross += 2 * 0.5 * L[i] * L[j]; // 50% correlation between lines
     const prem = Math.sqrt(ss + cross);
 
-    let g2 = 0; // 1-in-200 event for each peril on each exposed book, combined as independent
+    // 1-in-200 event for each peril, summed across every line it hits (one storm hits all lines at once), then perils combined as independent
+    const byPeril = {};
     KEYS.forEach((k) => {
-      C.products[k].perils.forEach((pk) => {
+      const cfg = C.products[k];
+      cfg.perils.forEach((pk) => {
         const pe = C.perils[pk];
-        const e = s.prod[k].policies * pe.meanPP * s.market.infl[k].idx * Math.exp(pe.sigma * pe.zq - 0.5 * pe.sigma * pe.sigma) / 1e6;
-        g2 += e * e;
+        const e = s.prod[k].policies * H().perilPP(cfg, pk, H().cedeFor(s, cfg, pk)) * s.market.infl[k].idx * Math.exp(pe.sigma * pe.zq - 0.5 * pe.sigma * pe.sigma) / 1e6;
+        byPeril[pk] = (byPeril[pk] || 0) + e;
       });
     });
+    let g2 = 0;
+    Object.keys(byPeril).forEach((pk) => { g2 += byPeril[pk] * byPeril[pk]; });
     const gross200 = Math.sqrt(g2);
     const net = gross200 * (1 - a.qs);
     const rec = Math.min(a.lim, Math.max(0, net - a.ret));

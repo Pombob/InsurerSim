@@ -19,6 +19,8 @@
       dividendQ: 0,
       targetSolvency: C.solvency.defaultTarget,
     };
+    p.reins.scheme = {}; // industry scheme levels (Flood Re): index into the peril's scheme.levels
+    Object.keys(C.perils).forEach((pk) => { if (C.perils[pk].scheme) p.reins.scheme[pk] = C.perils[pk].scheme.default; });
     C.keys.forEach((k) => { p[k] = { priceVsMkt: 0, appetite: 'standard', marketing: 1, handling: 1 }; });
     return p;
   }

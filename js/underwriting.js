@@ -11,7 +11,20 @@
   /** Expected indemnity cost per policy per year at inflation index idx and book mix quality. */
   const costPP = (cfg, idx, mix, h) => (cfg.attrFreq * cfg.attrSev + cfg.largeFreq * cfg.largeMean) * idx * mix * leak(h);
 
-  NS.helpers = { leak, laeRate, costPP };
+  /** Mean loss per policy per event of peril pk on a product: the peril's base, scaled for the line (perilScale), with any ceded share removed. */
+  const perilScale = (cfg, pk) => (cfg.perilScale && cfg.perilScale[pk] !== undefined ? cfg.perilScale[pk] : 1);
+  const perilPP = (cfg, pk, cede) => C.perils[pk].meanPP * perilScale(cfg, pk) * (1 - (cede || 0));
+
+  /** Share of a peril's losses ceded to an industry scheme (Flood Re) on this product: the player's chosen level once terms are live, else the profile default. */
+  const cedeFor = (s, cfg, pk) => {
+    const pe = C.perils[pk];
+    if (!pe.scheme || (cfg.cededPerils || []).indexOf(pk) < 0) return 0;
+    const act = s && s.rein && s.rein.active && s.rein.active.scheme;
+    return act && act[pk] !== undefined ? act[pk] : pe.scheme.levels[pe.scheme.default].cede;
+  };
+  const isLive = (s, k) => !s.prod || !s.prod[k] || s.prod[k].live !== false;
+
+  NS.helpers = { leak, laeRate, costPP, perilScale, perilPP, cedeFor, isLive };
 
   NS.modules.underwriting = {
     id: 'underwriting',

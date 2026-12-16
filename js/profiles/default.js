@@ -14,7 +14,7 @@
   NS.profiles.default = {
     label: 'Wrenfield Insurance (default)',
     description: 'Mid-sized UK motor and home insurer, sold mostly through price-comparison sites.',
-    version: 2,
+    version: 3,
     start: { year: 2027, month: 0 }, // Jan 2027
     company: { name: 'Wrenfield Insurance plc' },
 
@@ -32,26 +32,27 @@
         key: 'motor', name: 'Motor',
         // price0 (motor 552, home 325) was 560 / 330 before v0.3: market pricing now sits about 1.5% closer to cost, so a player who changes nothing earns about +30% over 10 years.
         policies0: 600000, price0: 552, ret0: 0.78, elNB: 6.0, elRet: 1.6,
-        attrFreq: 0.075, attrSev: 4300, largeFreq: 0.0004, largeMean: 275000, largeSigma: 1.0,
+        attrFreq: 0.075, attrSev: 4220, largeFreq: 0.0004, largeMean: 275000, largeSigma: 1.0,
         aggNoise: 0.035, lae: 0.065,
-        inflMean: 0.05, inflVol: 0.022,
+        inflMean: 0.05, inflVol: 0.028,
         acqNew: 62, acqRen: 11, mktBase: 0.9, ohPerPolicy: 50, levy: 0.008,
         sigmaPrem: 0.09, sigmaRes: 0.095,
         season: [1.08, 1.02, 1.0, 0.97, 0.95, 0.94, 0.95, 0.96, 0.99, 1.03, 1.05, 1.06],
         payout: { head: [0.06, 0.14, 0.22, 0.29, 0.35, 0.41, 0.46, 0.51, 0.55, 0.59, 0.62, 0.65], len: 60, residual: 0.02 },
-        perils: [],
+        perils: ['wind', 'flood'], perilScale: { wind: 0.2, flood: 0.45 }, // weather damage to parked cars: a fraction of the home loss per policy
       },
       home: {
         key: 'home', name: 'Home',
         policies0: 900000, price0: 325, ret0: 0.84, elNB: 4.0, elRet: 1.1,
         attrFreq: 0.12, attrSev: 1500, largeFreq: 0.0006, largeMean: 75000, largeSigma: 1.1,
         aggNoise: 0.03, lae: 0.08,
-        inflMean: 0.04, inflVol: 0.02,
+        inflMean: 0.04, inflVol: 0.025,
         acqNew: 48, acqRen: 8, mktBase: 0.6, ohPerPolicy: 30, levy: 0.008,
         sigmaPrem: 0.10, sigmaRes: 0.10,
         season: [1.2, 1.1, 1.0, 0.92, 0.9, 0.9, 0.92, 0.92, 0.95, 1.0, 1.04, 1.15],
         payout: { head: [0.30, 0.52, 0.67, 0.77, 0.84, 0.89, 0.92, 0.945, 0.96, 0.97, 0.98, 0.987], len: 36, residual: 0.02 },
         perils: ['wind', 'flood'], // which weather perils hit this book (ids from `perils` below)
+        cededPerils: ['flood'], // perils eligible for the industry scheme (Flood Re) set out under `perils`
       },
     },
 
@@ -64,11 +65,21 @@
           'Linden', 'Maple', 'Nuthatch', 'Oak', 'Plover', 'Quince', 'Rowan', 'Sorrel', 'Thrush', 'Umber', 'Vervain', 'Willow', 'Yarrow', 'Zephyr'] },
       },
       flood: {
-        label: 'Flooding', meanPP: 22 * 0.65, sigma: 1.2, zq: 2.28, zmax: 2.88, // 0.65 = benefit of Flood Re
+        label: 'Flooding', meanPP: 22, sigma: 1.2, zq: 2.28, zmax: 2.88, // gross of Flood Re
+        // Flood Re: the share of eligible home flood losses ceded to the industry scheme. The market already prices in the standard level (index `default`);
+        // ceding more costs extra premium, ceding less saves it, at (1 + load) times the expected loss moved.
+        scheme: { label: 'Flood Re', default: 2, load: 0.4, levels: [
+          { label: 'Cede much less', cede: 0.10 }, { label: 'Cede less', cede: 0.22 }, { label: 'Standard', cede: 0.35 },
+          { label: 'Cede more', cede: 0.48 }, { label: 'Cede much more', cede: 0.60 }] },
         prob: [0.07, 0.05, 0.04, 0.02, 0.01, 0.01, 0.01, 0.01, 0.02, 0.05, 0.07, 0.08],
         nameFormat: { prefix: 'Flooding, ', pool: ['Severn Valley', 'Humber', 'Thames Valley', 'Cumbria', 'Somerset Levels', 'Yorkshire Dales', 'Lincolnshire', 'South Wales'] },
       },
     },
+
+    // Correlations. inflation = share of each line's monthly claims-inflation shock that is common to the whole market (0 = independent).
+    // catHardening: after a weather loss on a line, competitors' prices drift up by min(cap, slope * loss / annual premium) in the underwriting cycle.
+    correlation: { inflation: 0.5 },
+    catHardening: { slope: 0.01, cap: 0.004 },
 
     // Underwriting appetite: vol scales new-business volume, cost scales the claims cost of the book.
     // v0.3: tight costs more volume for less benefit, broad is a fairer gamble (see docs/PLAYTEST-v0.2.md).
@@ -100,7 +111,7 @@
     invest: {
       // vol = annual month-to-month noise in returns. crash / crashProb = size and monthly chance of a sharp sell-off (a fall of `crash` in the portfolio).
       cautious: { label: 'Cautious (gilts & short credit)', spread: 0.004, vol: 0.0072, riskCharge: 0.06, crash: 0, crashProb: 0 },
-      balanced: { label: 'Balanced (credit-heavy)', spread: 0.014, vol: 0.03, riskCharge: 0.14, crash: 0.04, crashProb: 0.012 },
+      balanced: { label: 'Balanced (credit-heavy)', spread: 0.014, vol: 0.024, riskCharge: 0.14, crash: 0.04, crashProb: 0.012 },
       growth: { label: 'Growth (credit + equities)', spread: 0.026, vol: 0.06, riskCharge: 0.24, crash: 0.09, crashProb: 0.012 },
     },
 
