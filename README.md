@@ -2,7 +2,9 @@
 
 A browser simulation of running a UK general insurer (motor and home). You set prices against the price-comparison sites, manage claims handling and reserving, buy reinsurance, choose an investment strategy and keep enough capital for the PRA and FCA. Each month the market moves, claims arrive and the numbers update.
 
-A game lasts a fixed 5 or 10 years (chosen at the start) and ends with a scorecard graded on annualised total shareholder return. Raising capital takes three months and costs a discount, so plan ahead. Reinsurance terms (including how much flood risk you cede to Flood Re) are chosen each December, and in January of year 3 you can expand into a new line.
+Three insurers ship: Wrenfield (the default), Lirect Dine Group (a large five-line insurer scaled to public 2024 figures) and Wrenfield under stress (a three-year game with a scripted regulator stress test). Pick one under Settings.
+
+A game lasts a fixed 5 or 10 years (chosen at the start; the stress test is fixed at 3) and ends with a scorecard graded on annualised total shareholder return. Raising capital takes three months and costs a discount, so plan ahead. Reinsurance terms (including how much flood risk you cede to Flood Re) are chosen each December, and in January of year 3 you can expand into a new line.
 
 It is a static site: no build step, no server, no dependencies. Saves live in the browser (`localStorage`).
 
@@ -27,6 +29,7 @@ The engine is separate from the screens, and each part of the insurer is its own
 |---|---|
 | `js/profiles/*.js` | **Data for an insurer**: products, claims experience, perils, reinsurance, capital. `default.js` is the full reference; others override it |
 | `js/config.js` | Loads the active profile (`?profile=name`) and validates it |
+| `js/scenario.js` | Scripted shocks from profile data (a regulator's stress test); does nothing unless the profile has a `scenario` |
 | `js/market.js` | Underwriting cycle, claims inflation, Bank Rate, reinsurance market |
 | `js/underwriting.js` | Pricing vs market, volumes, retention, premiums, distribution costs |
 | `js/claims.js` | Claims generation, weather events, reserving and reserve development |

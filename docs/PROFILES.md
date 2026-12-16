@@ -3,6 +3,8 @@
 A **profile** is a data file describing one insurer. The engine and screens are shared, so improvements to the core reach every insurer, and a spin-off is mostly numbers.
 
 ## Using a profile
+Profiles shipped: `default` (Wrenfield), `lirect-dine` (a large five-line insurer scaled to public 2024 figures, with a fixed quota share on one partnership line) and `dygist` (Wrenfield with a three-year term and a scripted regulator stress test).
+
 Open the game with `?profile=<name>`, for example `index.html?profile=lirect-dine`, or pick one under Settings. Each profile keeps its own saved game and past games.
 
 ## Making one
@@ -45,7 +47,28 @@ Merge rules: objects merge, arrays are replaced whole, `null` deletes.
 | `expansion` | a line the player may launch once: `product` (a key under `products`, dormant until launched), `fromMonth`, `toMonth`, `startShare`, `setupCost`, `rampMonths`, `rampBoost`, `headline`, `blurb`. Remove with `expansion: null` (and remove the product too) |
 | product `perilScale`, `cededPerils`, `ohFixed` | per-line scale on each peril's loss per policy; perils that an industry scheme (Flood Re) can take; share of overhead that does not shrink with volume (default 0.6) |
 | peril `scheme` | industry scheme such as Flood Re: `label`, `levels` (list of `{ label, cede }`), `default` (index of the standard level, already in market prices), `load` (premium over expected loss moved) |
+| `limits`, `policyDefaults`, `channels` | dial sizes in £m (`limits.dividendMax`, `dividendStep`, `raiseDefault`, `raiseStep`); where the player's settings start (`policyDefaults.dividendQ`, `targetSolvency`); help-screen wording for the sales channels |
+| product `qsFixed`, `priceRange`, `priceNote` | a line reinsured by quota share on its own fixed terms whatever the account-wide quota share is (0 to 1); limit on how far the player can move that line's price from the market, `[-4, 4]` for example, with an explanation |
+| `dividend`, `emergency` | `dividend.declaredAhead`: the dividend paid at a quarter end is the one set at the previous one. `emergency.topUp` (`enabled`, `limits`, `priceMult`, `afterInject`): extra cat limit bought mid-year, one-off premium = market rate on line x `priceMult`. `emergency.dividendSuspend` (`enabled`, `lockMonths`, `pricePenalty`): cancels the declared dividend, bars dividends and discounts the share price while it lasts |
+| `scenario` | scripted shocks: `title`, `brief` (what the player is told at the start) and `injects`, each with `id`, `at` (months since the start), `title`, `text` and `effects` (see below). Nothing is scripted unless this block exists |
+| invest `shockBeta` | how much of a scripted market fall a portfolio takes (1 = balanced) |
 | peril `zmax` | caps the severity draw (in standard deviations) so one catastrophe cannot dominate |
+
+### Scenario effects
+Every effect is optional; a run stops after any month that contains an inject, and a notice waits until the player runs again.
+
+| Effect | What it does |
+|---|---|
+| `inflation` | adds to every live line's claims-inflation rate (it then fades by mean reversion; 0.05 is about +5% in the first year, +2% in the second) |
+| `bankRate` | adds to Bank Rate |
+| `assetShock` | one-off fall in the investment portfolio, as a share of assets for a `balanced` portfolio (multiplied by each strategy's `shockBeta`) |
+| `reinsHarden` | adds to the reinsurance price index (it fades by 3% a month; it sets the price at the next renewal and the price of emergency cover) |
+| `recoveryHaircut` | share of ceded reserves and recoveries that turn out not to be collectable: a one-off cost and a permanent cut in the ceded share of those reserves |
+| `reinsCredit: { mult, months }` | multiplies the counterparty-credit part of the SCR for `months` (reinsurer downgrades) |
+| `opLoss` | one-off operating cost, as a share of the opening annual premium |
+| `claimsSurge: { lines, uplift, months }` | raises the cost of new attritional claims on those lines for `months` |
+| `nbMult: { mult, months }` | multiplies new business for `months` |
+| `event: { peril, z, name }` | a forced weather event of that peril at severity `z` standard deviations (uses no random numbers; hits every line that lists the peril; the catastrophe cover applies as usual) |
 
 `version` is the profile's data version. Raise it when a change would make old saves invalid; saves with a different version are discarded.
 
